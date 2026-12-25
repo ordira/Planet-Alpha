@@ -72,14 +72,14 @@ export function makeSounds(context) {
   const flight = buffer(2.8, t => {
     const n = noise();
     const phase = t * tau / .7;
-    const down = Math.max(0, Math.sin(phase)) ** 2.2;
-    const up = Math.max(0, -Math.sin(phase - .35)) ** 3.6;
-    const cut = .035 + .19 * down + .08 * up;
+    const down = Math.max(0, Math.sin(phase)) ** 2.1;
+    const up = Math.max(0, -Math.sin(phase - .35)) ** 3.4;
+    const cut = .04 + .21 * down + .09 * up;
     whoosh1 += cut * (n - whoosh1);
     whoosh2 += cut * (whoosh1 - whoosh2);
-    plume1 += .28 * (n - whoosh1 - plume1);
-    plume2 += .24 * (plume1 - plume2);
-    return whoosh2 * (.38 * down + .09 * up) + plume2 * (.048 * down ** 1.6 + .025 * up);
+    plume1 += .3 * (n - whoosh1 - plume1);
+    plume2 += .25 * (plume1 - plume2);
+    return whoosh2 * (.68 * down + .17 * up) + plume2 * (.095 * down ** 1.5 + .048 * up);
   });
 
   const steps = {
@@ -92,9 +92,9 @@ export function makeSounds(context) {
         mid1 += crisp * (n - low * .75 - mid1);
         mid2 += .34 * (mid1 - mid2);
         const onset = Math.min(1, t * 220);
-        const tap = Math.sin(tau * (tone - t * 175) * t) * Math.exp(-48 * t);
-        const roll = Math.exp(-34 * t) + .32 * Math.exp(-85 * Math.abs(t - .052));
-        return onset * (.075 * tap + .21 * mid2 * roll);
+        const tap = Math.sin(tau * (tone - t * 175) * t) * Math.exp(-46 * t);
+        const roll = Math.exp(-32 * t) + .34 * Math.exp(-82 * Math.abs(t - .052));
+        return onset * (.17 * tap + .47 * mid2 * roll);
       });
     }),
     grass: Array.from({ length: 3 }, () => {
@@ -102,16 +102,16 @@ export function makeSounds(context) {
       const peakAt = .038 + .014 * rand();
       return buffer(.19, t => {
         const n = noise();
-        const sweep = .26 + .28 * Math.sin(Math.PI * Math.min(1, t / .16));
+        const sweep = .28 + .3 * Math.sin(Math.PI * Math.min(1, t / .16));
         low += .15 * (n - low);
         leaf1 += sweep * (n - low - leaf1);
-        leaf2 += .44 * (leaf1 - leaf2);
-        if (rand() < .035) stalk = (.06 + .08 * rand()) * (rand() > .5 ? 1 : -1);
+        leaf2 += .46 * (leaf1 - leaf2);
+        if (rand() < .04) stalk = (.07 + .09 * rand()) * (rand() > .5 ? 1 : -1);
         stalk *= .88;
-        const brush = (Math.sin(Math.PI * Math.min(1, t / .175)) ** 1.3 * Math.exp(-6.5 * Math.max(0, t - peakAt)))
-          + .24 * Math.exp(-75 * Math.abs(t - .095));
-        const turf = Math.sin(tau * (82 - t * 120) * t) * Math.exp(-55 * t);
-        return .018 * turf + (.16 * leaf2 + .35 * stalk) * brush;
+        const brush = (Math.sin(Math.PI * Math.min(1, t / .175)) ** 1.3 * Math.exp(-6.2 * Math.max(0, t - peakAt)))
+          + .26 * Math.exp(-72 * Math.abs(t - .095));
+        const turf = Math.sin(tau * (84 - t * 120) * t) * Math.exp(-52 * t);
+        return .042 * turf + (.36 * leaf2 + .72 * stalk) * brush;
       });
     }),
     water: Array.from({ length: 3 }, () => {
@@ -119,31 +119,31 @@ export function makeSounds(context) {
       const drops = Array.from({ length: 7 }, (_, i) => ({
         at: .014 + i * .026 + .018 * rand(),
         hz: 1150 + 1650 * rand(),
-        amp: .012 + .018 * rand(),
+        amp: .028 + .042 * rand(),
         phase: 0
       }));
       return buffer(.26, t => {
         const n = noise();
-        if (rand() < .16 * Math.exp(-7 * t)) bead = (.45 + .55 * rand()) * n;
+        if (rand() < .17 * Math.exp(-7 * t)) bead = (.45 + .55 * rand()) * n;
         bead *= .84;
         const splash = .55 * n + .95 * bead;
-        const cut = .48 - .31 * Math.min(1, t / .24);
+        const cut = .48 - .3 * Math.min(1, t / .24);
         low += .08 * (splash - low);
         sheet1 += cut * (splash - low - sheet1);
         sheet2 += cut * (sheet1 - sheet2);
         fine += .62 * (splash - sheet1 - fine);
-        const slap = Math.sin(tau * (240 - t * 420) * t) * Math.exp(-58 * t);
-        const spray = Math.min(1, t * 180) * (.72 * Math.exp(-17 * t) + .42 * Math.exp(-42 * Math.abs(t - .048)));
+        const slap = Math.sin(tau * (240 - t * 420) * t) * Math.exp(-54 * t);
+        const spray = Math.min(1, t * 180) * (.75 * Math.exp(-16 * t) + .45 * Math.exp(-40 * Math.abs(t - .048)));
         let trickle = 0;
         for (const d of drops) {
           const dt = t - d.at;
-          if (dt > 0 && dt < .014) {
+          if (dt > 0 && dt < .015) {
             d.phase += tau * d.hz / rate;
             d.hz *= 1.0018;
-            trickle += d.amp * Math.sin(Math.PI * dt / .014) * Math.sin(d.phase);
+            trickle += d.amp * Math.sin(Math.PI * dt / .015) * Math.sin(d.phase);
           }
         }
-        return .038 * slap + (.19 * sheet2 + .075 * fine * Math.exp(-28 * t)) * spray + trickle;
+        return .095 * slap + (.44 * sheet2 + .18 * fine * Math.exp(-26 * t)) * spray + trickle;
       });
     })
   };

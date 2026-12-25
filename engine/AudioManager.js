@@ -24,7 +24,7 @@ export function natureMix(movement, night, chunks) {
   const outside = collisions.indoors(p) ? .16 : 1;
   const altitude = MathUtils.smoothstep(y - Math.max(0, ground(x, z)), 1, 19);
   const speed = Math.min(1, velocity.length() / 6);
-  const flight = flying && !ride && !interactions.focused ? .13 + .28 * speed : 0;
+  const flight = flying && !ride && !interactions.focused ? .22 + .56 * speed : 0;
   const lightway = ride && !ride.route.cart ? (ride.route.trunk ? 1 : .75) : 0;
   const shore = Math.hypot(Math.max(0, bank(x, z)), y);
   const day = 1 - MathUtils.smoothstep(night, .15, .85);
@@ -105,8 +105,8 @@ export function createNature(context, output) {
       source.buffer = pool[phase % pool.length];
       source.playbackRate.value = (phase & 1 ? 1.03 : .97) * (.92 + .18 * pace);
       const level = context.createGain();
-      level.gain.value = kind === 'grass' ? .31 + .34 * pace
-        : kind === 'water' ? .56 + .58 * pace : .42 + .5 * pace;
+      level.gain.value = kind === 'grass' ? .58 + .44 * pace
+        : kind === 'water' ? .78 + .52 * pace : .68 + .48 * pace;
       source.connect(level);
       level.connect(output);
       source.start();

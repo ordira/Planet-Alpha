@@ -206,11 +206,11 @@ test('footsteps stay light, follow actual stepping speed, rustle softly on grass
     assert.equal(group.length, 3);
     for (const buf of group) {
       const peak = Math.max(...buf.getChannelData(0).map(Math.abs));
-      assert.ok(peak > .03 && peak < .22);
+      assert.ok(peak > .15 && peak < .35);
     }
   }
   const wingPeak = Math.max(...sounds.flight.getChannelData(0).map(Math.abs));
-  assert.ok(wingPeak > .05 && wingPeak < .25);
+  assert.ok(wingPeak > .25 && wingPeak < .42);
 
   const updateNature = createNature(context, {});
   const loaded = { loaded: new Map([['0,0', chunk]]) };
@@ -257,7 +257,7 @@ test('footsteps stay light, follow actual stepping speed, rustle softly on grass
   updateNature({ movement, assets, chunks: loaded });
   const fastWingRate = loops.find(s => s.buffer.length === sounds.flight.length).playbackRate.value;
   const fastMix = natureMix(movement, 0, []);
-  assert.ok(fastMix.flight <= .42 && fastMix.flight > hoverMix.flight);
+  assert.ok(hoverMix.flight >= .2 && fastMix.flight <= .8 && fastMix.flight > hoverMix.flight);
   assert.ok(fastWingRate > hoverWingRate);
   chunk.dispose();
 });
