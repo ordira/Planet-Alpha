@@ -928,8 +928,23 @@ test('camera-relative diagonal running is normalized and inspection freezes move
   assert.deepEqual(movement.camera.position, eye);
 });
 
-test('Council Dome has four chairs, all buildings stay clear of exterior clutter, and house floors allow lying down', async () => {
-  // 1. Council Dome chairs & pendant
+test('Council Dome has four chairs, all buildings stay clear of exterior clutter, and residences allow collision-free center lying down', async () => {
+  const verifyReclineBody = (room, collisions, focus) => {
+    const fx = Math.sin(focus.yaw), fz = Math.cos(focus.yaw);
+    const sx = Math.cos(focus.yaw), sz = -Math.sin(focus.yaw);
+    for (const along of [-.92, -.58, -.24, .1, .44]) {
+      for (const across of [-.42, 0, .42]) {
+        const px = focus.seat.x + fx * along + sx * across;
+        const pz = focus.seat.z + fz * along + sz * across;
+        assert.ok(room.footprint(px - room.x, pz - room.z, -.1), `${room.name} body point outside footprint`);
+        assert.ok(!collisions.blocked(px, focus.seat.y + .08, pz, .12, .5), `${room.name} body point blocked`);
+      }
+    }
+    assert.ok(collisions.indoors(focus.eye), `${room.name} eye indoors`);
+    assert.ok(!collisions.blocked(focus.eye.x, focus.eye.y - .35, focus.eye.z, .16, .6), `${room.name} eye unblocked`);
+  };
+
+  // 1. Council Dome chairs & pendant (civic building, not a residence -> cannot recline)
   {
     const { chunk, actions, collisions, movement, sync } = buildingScene(heartwood);
     const domeRecipe = canopyCouncil.buildings[0];
@@ -948,11 +963,17 @@ test('Council Dome has four chairs, all buildings stay clear of exterior clutter
     const lamps = [...actions.actions].filter(a => a.label === 'Turn off pendant' && room.inside(a.position));
     assert.equal(lamps.length, 1);
 
-    // 2. Floor lie-down in Council Dome & Dewdrop House
-    const dewRecipe = village.buildings[0];
-    for (const r of [domeRecipe, dewRecipe]) {
-      const floorSpot = r === dewRecipe ? new Vector3(r.x, r.y + .16, r.z + .5) : new Vector3(r.x, r.y + .16, r.z + 2.6);
-      movement.position.copy(floorSpot);
+    movement.position.set(domeRecipe.x, domeRecipe.y + .16, domeRecipe.z + 2.6);
+    movement.flying = false;
+    movement.fallSpeed = 0;
+    assert.equal(movement.canRecline(), false, 'Council Dome is civic, not residential');
+    assert.equal(movement.recline(), false, 'Council Dome cannot recline');
+
+    // 2. Residences (Dewdrop House & smallest world residence Peach Cottage) recline in open center even when standing by bench
+    for (const r of [village.buildings[0], market.buildings[1]]) {
+      const { room: homeRoom } = chunk.buildings.find(b => b.room.x === r.x && b.room.z === r.z);
+      const nearBench = homeRoom.pos(0, homeRoom.sill, -homeRoom.rz * .66 + .62);
+      movement.position.copy(nearBench);
       sync();
       movement.flying = true;
       movement.fallSpeed = 0;
@@ -961,14 +982,9 @@ test('Council Dome has four chairs, all buildings stay clear of exterior clutter
       movement.flying = false;
       assert.equal(movement.canRecline(), true, `${r.name} standing indoors`);
       assert.equal(movement.recline(), true, `${r.name} recline`);
-      assert.equal(movement.interactions.focused.recline, true);
-      assert.ok(collisions.indoors(movement.interactions.focused.eye));
-      assert.ok(!collisions.blocked(
-        movement.interactions.focused.eye.x,
-        movement.interactions.focused.eye.y - .35,
-        movement.interactions.focused.eye.z,
-        .16, .6
-      ));
+      const focus = movement.interactions.focused;
+      assert.equal(focus.recline, true);
+      verifyReclineBody(homeRoom, collisions, focus);
       movement.update(1 / 60, 0);
       assert.equal(movement.avatar.root.rotation.x, -Math.PI / 2);
       actions.activate(movement.position);
@@ -989,18 +1005,53 @@ test('Council Dome has four chairs, all buildings stay clear of exterior clutter
   {
     const dewSite = settlements.find(s => s.id === 'dew');
     const homeRecipe = dewSite.buildings.find(b => b.role === 'home');
-    const { chunk, actions, movement, sync } = buildingScene(b => buildSettlement(b, dewSite, homeRecipe.chunk));
+    const { chunk, actions, collisions, movement, sync } = buildingScene(b => buildSettlement(b, dewSite, homeRecipe.chunk));
     const { room } = chunk.buildings.find(b => b.room.id === homeRecipe.id);
-    movement.position.copy(room.pos(0, room.sill, .5));
+    movement.position.copy(room.pos(0, room.sill, -room.rz * .66 + .62));
     sync();
     movement.flying = false;
     movement.fallSpeed = 0;
     assert.equal(movement.canRecline(), true, homeRecipe.name);
     assert.equal(movement.recline(), true, homeRecipe.name);
+    verifyReclineBody(room, collisions, movement.interactions.focused);
     movement.update(1 / 60, 0);
     assert.equal(movement.avatar.root.rotation.x, -Math.PI / 2);
     actions.activate(movement.position);
     assert.equal(movement.interactions.focused, null);
+    chunk.dispose();
+  }
+
+  // Tiny 2.4x2.4 drop still rotates sideways only if clear; blocked center or cramped sides cannot recline
+  {
+    const { chunk, movement, collisions, sync } = buildingScene(b =>
+      house(b, { name: 'Tiny', kind: 'drop', x: 0, y: 0, z: 0, width: 2.4, depth: 2.4, height: 3.5 }));
+    const { room } = chunk.buildings[0];
+    movement.position.copy(room.pos(0, room.sill, .5));
+    sync();
+    movement.flying = false;
+    movement.fallSpeed = 0;
+    assert.equal(movement.canRecline(), true, 'tiny 2.4x2.4 drop sideways fits');
+    assert.equal(movement.recline(), true, 'tiny 2.4x2.4 drop recline');
+    verifyReclineBody(room, collisions, movement.interactions.focused);
+    chunk.dispose();
+  }
+  for (const [label, recipe, blockers] of [
+    ['blocked center Dewdrop', { name: 'Cluttered', kind: 'drop', x: 0, y: 0, z: 0, width: 4.2, depth: 4, height: 5.7 },
+      [{ x: 0, z: .4, radius: .6, extent: .6, base: 0, top: 1 }]],
+    ['cramped 2.4x2.4 with side clutter', { name: 'Cramped', kind: 'drop', x: 0, y: 0, z: 0, width: 2.4, depth: 2.4, height: 3.5 },
+      [{ x: -.72, z: .2, radius: .28, extent: .28, base: 0, top: 1 }, { x: .72, z: .2, radius: .28, extent: .28, base: 0, top: 1 }]]
+  ]) {
+    const { chunk, movement, sync } = buildingScene(b => {
+      house(b, recipe);
+      for (const blocker of blockers) b.shapes.push(blocker);
+    });
+    const { room } = chunk.buildings[0];
+    movement.position.copy(room.pos(0, room.sill, .8));
+    sync();
+    movement.flying = false;
+    movement.fallSpeed = 0;
+    assert.equal(movement.canRecline(), false, label);
+    assert.equal(movement.recline(), false, label);
     chunk.dispose();
   }
 

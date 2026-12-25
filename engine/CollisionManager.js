@@ -64,10 +64,18 @@ export class CollisionManager {
     return false;
   }
 
+  reclineSpot(position) {
+    for (const shape of this.nearby(position.x, position.z)) {
+      const spot = shape.recline?.(position, this);
+      if (spot) return spot;
+    }
+    return null;
+  }
+
   blocked(x, y, z, radius = playerRadius, height = 1.3) {
     if (!inWorld(x, z)) return true;
     for (const s of this.nearby(x, z)) {
-      if ((s.surface && !s.blocks) || y >= s.top || y + height <= s.base) continue;
+      if ((s.surface && !s.blocks) || s.recline || y >= s.top || y + height <= s.base) continue;
       if (s.blocks) {
         if (s.blocks(x, z, radius, y, height)) return true;
       } else if (s.radius) {

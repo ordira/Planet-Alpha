@@ -1,4 +1,4 @@
-import { Group } from 'three';
+import { Group, Vector3 } from 'three';
 
 const gold = 0xeeb66a, timber = 0x804932;
 
@@ -13,6 +13,47 @@ export function homeInterior(b, room) {
   const bench = pos(0, 0, -rz * .66);
   b.shapes.push({ x: bench.x, z: bench.z, width: rx * 1.12, depth: .55, yaw,
     base: y, top: y + .76, extent: rx });
+  const benchFront = -rz * .66 + .29;
+  const centerZ = (benchFront + room.front - .05) / 2;
+  const center = pos(0, sill, centerZ);
+  function recline(p, collisions) {
+    if (!inside(p)) return null;
+    for (const angle of [yaw, yaw + Math.PI / 2, yaw - Math.PI / 2]) {
+      const fx = Math.sin(angle), fz = Math.cos(angle);
+      const sx = Math.cos(angle), sz = -Math.sin(angle);
+      let clear = true;
+      for (const along of [-.68, -.34, 0, .34, .68]) {
+        for (const across of [-.42, 0, .42]) {
+          const px = center.x + fx * along + sx * across;
+          const pz = center.z + fz * along + sz * across;
+          if (!room.footprint(px - room.x, pz - room.z, -.18) || collisions.blocked(px, center.y + .08, pz, .2, .52)) {
+            clear = false;
+            break;
+          }
+        }
+        if (!clear) break;
+      }
+      if (!clear) continue;
+      const seat = new Vector3(center.x + fx * .24, center.y, center.z + fz * .24);
+      const target = new Vector3(center.x, center.y + .25, center.z);
+      let eye = new Vector3(center.x, center.y + 1.35, center.z);
+      for (const [vx, vz] of [
+        [rx * .48, centerZ + .45], [-rx * .48, centerZ + .45],
+        [0, centerZ + .68],
+        [rx * .48, centerZ - .25], [-rx * .48, centerZ - .25]
+      ]) {
+        const cand = pos(vx, sill + 1.15, vz);
+        if (room.footprint(cand.x - room.x, cand.z - room.z, -.16)
+            && !collisions.blocked(cand.x, cand.y - .35, cand.z, .16, .6)) {
+          eye = cand;
+          break;
+        }
+      }
+      return { label: 'Lie down', returnLabel: 'Stand up', seat, yaw: angle, eye, target, recline: true };
+    }
+    return null;
+  }
+  b.shapes.push({ x: room.x, z: room.z, extent: Math.hypot(rx, rz), base: Infinity, top: -Infinity, recline });
   b.actions.push({
     label: 'Sit on window seat', returnLabel: 'Stand up', available: inside,
     position: pos(rx * .48, sill, -rz * .2), radius: 1.35,

@@ -175,26 +175,14 @@ export class Movement {
 
   canRecline() {
     return !this.flying && !this.fallSpeed && !this.ride && !this.interactions.focused
-      && this.collisions.indoors(this.position);
+      && Boolean(this.collisions.reclineSpot?.(this.position));
   }
 
   recline() {
-    if (!this.canRecline()) return false;
-    const seat = this.position.clone(), yaw = this.avatar.root.rotation.y;
-    const target = seat.clone().add(new Vector3(0, .25, 0));
-    let eye = seat.clone().add(new Vector3(0, 1.35, 0));
-    const angles = [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4, 0, Math.PI];
-    outer: for (const radius of [1.35, .95]) {
-      for (const offset of angles) {
-        const a = yaw + offset;
-        const cand = new Vector3(seat.x + Math.sin(a) * radius, seat.y + 1.15, seat.z + Math.cos(a) * radius);
-        if (this.collisions.indoors(cand) && !this.collisions.blocked(cand.x, cand.y - .35, cand.z, .16, .6)) {
-          eye = cand;
-          break outer;
-        }
-      }
-    }
-    this.interactions.focused = { label: 'Lie down', returnLabel: 'Stand up', seat, yaw, eye, target, recline: true };
+    if (this.flying || this.fallSpeed || this.ride || this.interactions.focused) return false;
+    const pose = this.collisions.reclineSpot?.(this.position);
+    if (!pose) return false;
+    this.interactions.focused = pose;
     return true;
   }
 
