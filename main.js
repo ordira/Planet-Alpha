@@ -173,10 +173,19 @@ async function boot() {
     engine.quality = quality.value;
     engine.resize();
   };
+  const syncLightButtons = () => {
+    for (const el of $('light').children) {
+      el.setAttribute('aria-pressed', String(el.dataset.mode === lighting.mode));
+    }
+  };
+  syncLightButtons();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && lighting.syncLocalTime()) syncLightButtons();
+  });
   for (const button of $('light').children) {
     button.onclick = () => {
-      lighting.mode = button.dataset.mode;
-      for (const el of $('light').children) el.setAttribute('aria-pressed', String(el === button));
+      lighting.setMode(button.dataset.mode);
+      syncLightButtons();
       focus();
     };
   }
@@ -185,9 +194,13 @@ async function boot() {
   action.onclick = activate;
   await engine.travel(sites[0]);
   loading.textContent = 'Lighting the canopy…';
-  let current, prompt, flying, seated, riding, boarding, trip;
+  let current, prompt, flying, seated, riding, boarding, trip, lightMode = lighting.mode;
   await engine.start(() => {
     mobile.update();
+    if (lighting.mode !== lightMode) {
+      lightMode = lighting.mode;
+      syncLightButtons();
+    }
     const pos = movement.position;
     const ride = movement.ride;
     updateAudio();

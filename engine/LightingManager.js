@@ -7,15 +7,25 @@ const palettes = {
   night: [0x294662, 0x0b1235, 0xadcaff, .68, .52, 1]
 };
 
+export function localTimeMode(date = new Date()) {
+  const hours = date.getHours() + date.getMinutes() / 60;
+  if (hours >= 7 && hours < 17) return 'day';
+  if ((hours >= 5.5 && hours < 7) || (hours >= 17 && hours < 19.5)) return 'dusk';
+  return 'night';
+}
+
 export class LightingManager {
-  mode = 'day';
+  auto = true;
   sun = new T.DirectionalLight();
   ambient = new T.HemisphereLight(0xe5f8ff, 0xb1b78f);
   lamp = new T.PointLight(0xffaf4e, 0, 10);
   skyTop = new T.Color();
+  #clockCheck = 0;
 
-  constructor(scene, assets) {
+  constructor(scene, assets, now = () => new Date()) {
     this.assets = assets;
+    this.now = now;
+    this.mode = localTimeMode(this.now());
     const sun = this.sun;
     sun.castShadow = true;
     Object.assign(sun.shadow.camera, { left: -43, right: 43, top: 43, bottom: -43, far: 160 });
@@ -77,12 +87,32 @@ export class LightingManager {
       size: .073, color: new T.Color(3, 2.5, .7), transparent: true, depthWrite: false, blending: T.AdditiveBlending
     }));
     scene.add(this.pollen);
-    this.update(1, new T.Vector3(), new T.Vector3());
+    this.update(Infinity, new T.Vector3(), new T.Vector3());
+  }
+
+  setMode(mode) {
+    this.auto = false;
+    this.mode = mode;
+  }
+
+  syncLocalTime() {
+    if (!this.auto) return false;
+    const next = localTimeMode(this.now());
+    if (next === this.mode) return false;
+    this.mode = next;
+    return true;
   }
 
   update(dt, position, camera) {
+    if (this.auto && Number.isFinite(dt)) {
+      this.#clockCheck += dt;
+      if (this.#clockCheck >= 15) {
+        this.#clockCheck = 0;
+        this.syncLocalTime();
+      }
+    }
     const [fog, sky, light, key, fill, night] = palettes[this.mode];
-    const t = 1 - Math.exp(-dt * 5);
+    const t = Number.isFinite(dt) ? 1 - Math.exp(-dt * 5) : 1;
     this.sky.position.copy(camera);
     this.haze.lerp(new T.Color(fog), t);
     this.skyTop.lerp(new T.Color(sky), t);
