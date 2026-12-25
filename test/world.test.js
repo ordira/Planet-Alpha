@@ -28,6 +28,7 @@ test('map music follows the five regions without restarting between nearby fores
   const song = site => decodeURIComponent(track(site).split('/').at(-1));
   assert.equal(song(village), 'DragonMaster-Twilight tranquite.mp3');
   assert.equal(song(moonlightVillage), 'DragonMaster-Sunlight on the Rainbow Waterfall.mp3');
+  assert.equal(song(zones[2]), 'Saguaro Village.mp3');
   assert.equal(song(flowerValley), 'Peach Blossom Valley.mp3');
   assert.equal(track(wilds), track(village));
   assert.equal(track(market), track(village));

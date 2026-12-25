@@ -5,7 +5,7 @@ import { bank, desert, ground, moonSquare, tau, valleyDistance, wetland } from '
 const forest = new URL('../asset/bgm/DragonMaster-Twilight tranquite.mp3', import.meta.url).href;
 const moon = new URL('../asset/bgm/DragonMaster-Sunlight on the Rainbow Waterfall.mp3', import.meta.url).href;
 const valley = new URL('../asset/bgm/Peach Blossom Valley.mp3', import.meta.url).href;
-const sands = new URL('../asset/bgm/Giza-Sunbeams over Giza.mp3', import.meta.url).href;
+const sands = new URL('../asset/bgm/Saguaro Village.mp3', import.meta.url).href;
 const lakes = new URL('../asset/bgm/CrystalWorld.mp3', import.meta.url).href;
 
 export function mapMusic({ x, z }, current) {
