@@ -13,8 +13,9 @@ export function build(b) {
     vine(b, x, 26, z, 6);
   }
   flower(b, -18, 27.4, -24, 2.4, 0xffce38, 17);
-  landmark(b, { at: [-18, 29.55, -24], low: '/models/sun-heart.lod.glb',
-    high: '/models/sun-heart.glb', distance: 16 });
+  const base = import.meta.env ? import.meta.env.BASE_URL : '/';
+  landmark(b, { at: [-18, 29.55, -24], low: `${base}models/sun-heart.lod.glb`,
+    high: `${base}models/sun-heart.glb`, distance: 16 });
   b.actions.push({ label: 'Inspect Sun Heart', position: new Vector3(-18, 27, -21), radius: 4,
     eye: new Vector3(-16, 30, -20), target: new Vector3(-18, 29.55, -24) });
   swarm(b, -18, 28, -24, 3, true);
