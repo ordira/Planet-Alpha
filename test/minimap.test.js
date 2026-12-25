@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMinimap, projectPosition, unprojectPosition, zoomAt } from '../engine/Minimap.js';
-import { bounds, moonlightVillage, sites } from '../world/geography.js';
+import { createMinimap, projectPosition, resolveMapTarget, unprojectPosition, zoomAt } from '../engine/Minimap.js';
+import { bounds, ground, moonlightVillage, settlements, sites, skyHub, village, windleaf } from '../world/geography.js';
+import { flowerStops, onRing } from '../world/flowerRail.js';
 import { CollisionManager } from '../engine/CollisionManager.js';
 
 test('map tracks horizontal movement north-up and ignores flight height', () => {
@@ -214,4 +215,176 @@ test('2D minimap collapses to the nearest phone edge and reopens with synced pla
   assert.equal(panel.dataset.side, 'right');
   assert.equal(panel.style.left, '');
   assert.ok(panel.style.top.endsWith('px'));
+});
+
+test('resolveMapTarget snaps to hub labels, zoomed landmarks, flower stops and safe terrain', () => {
+  const rect = { left: 0, top: 0, width: 900, height: 600 };
+  const saguaro = sites.find(s => s.id === 'saguaro');
+  const lotus = settlements.find(s => s.id === 'lotus');
+
+  const checkValid = target => {
+    assert.ok(target);
+    assert.equal(target.at.length, 3);
+    assert.ok(target.at.every(Number.isFinite));
+    assert.ok(Number.isFinite(target.yaw));
+    assert.ok(Number.isFinite(target.pitch));
+  };
+
+  // Hub labels in overview mode map directly to their playable site coordinates.
+  const skyTarget = resolveMapTarget(280, 252, rect, { overview: true });
+  checkValid(skyTarget);
+  assert.equal(skyTarget.name, skyHub.name);
+  assert.equal(skyTarget.at[1], 24.4);
+
+  const saguaroTarget = resolveMapTarget(-302, 282, rect, { overview: true });
+  checkValid(saguaroTarget);
+  assert.equal(saguaroTarget.name, saguaro.name);
+  assert.deepEqual(saguaroTarget.at, saguaro.at);
+
+  // Zoomed-in landmark labels (hidden in overview) snap accurately when overview is false.
+  const hallTarget = resolveMapTarget(24, -25, rect, { overview: false });
+  checkValid(hallTarget);
+  assert.equal(hallTarget.name, windleaf.name);
+  assert.equal(hallTarget.at[1], 15);
+
+  const lotusTarget = resolveMapTarget(248, 286, rect, { overview: false });
+  checkValid(lotusTarget);
+  assert.equal(lotusTarget.name, lotus.name);
+  assert.ok(lotusTarget.at[1] > 26);
+
+  // Flower cart stop label snaps to that garden stop.
+  const stop = flowerStops[0];
+  const labelPos = onRing(stop.angle, 33, 1);
+  const stopTarget = resolveMapTarget(labelPos.x, labelPos.z, rect, { overview: false });
+  checkValid(stopTarget);
+  assert.equal(stopTarget.name, stop.name);
+
+  // Arbitrary terrain point returns safe height above ground; out-of-world returns null.
+  const open = resolveMapTarget(-150, 120, rect, { overview: true });
+  checkValid(open);
+  assert.ok(open.at[1] >= Math.max(0, ground(-150, 120)) + 2.5);
+  assert.equal(resolveMapTarget(-420, 420, rect, { overview: true }), null);
+
+  // Point target snaps to Dewdrop Village even with a slight screen offset.
+  const dewTarget = resolveMapTarget(village.at[0] + 2, village.at[2] - 2, rect, { overview: true });
+  checkValid(dewTarget);
+  assert.equal(dewTarget.name, village.name);
+  assert.deepEqual(dewTarget.at, village.at);
+});
+
+test('enlarged map double-click travels directly to landmarks while single-click still opens station details', async t => {
+  const makeNode = (extra = {}) => {
+    const classes = new Set();
+    const attrs = new Map();
+    const props = new Map();
+    return {
+      hidden: false,
+      textContent: '',
+      title: '',
+      dataset: {},
+      children: [],
+      offsetWidth: 142,
+      offsetHeight: 142,
+      clientHeight: 600,
+      style: {
+        left: '', right: '', top: '', bottom: '',
+        setProperty(k, v) { props.set(k, v); },
+        getPropertyValue(k) { return props.get(k) ?? ''; }
+      },
+      classList: {
+        add(c) { classes.add(c); },
+        remove(c) { classes.delete(c); },
+        contains(c) { return classes.has(c); },
+        toggle(c, force) {
+          const next = force === undefined ? !classes.has(c) : Boolean(force);
+          if (next) classes.add(c);
+          else classes.delete(c);
+          return next;
+        }
+      },
+      setAttribute(k, v) { attrs.set(k, v); },
+      getAttribute(k) { return attrs.get(k); },
+      append(...items) { this.children.push(...items); },
+      insertBefore(item) { this.children.push(item); },
+      contains(target) { return target === this; },
+      setPointerCapture() {},
+      releasePointerCapture() {},
+      getBoundingClientRect() { return { left: 0, top: 0, width: 900, height: 600 }; },
+      ...extra
+    };
+  };
+
+  const ctxStub = {
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData() {}, resetTransform() {}, clearRect() {}, translate() {}, scale() {},
+    beginPath() {}, arc() {}, fill() {}, stroke() {}, fillRect() {}, moveTo() {}, lineTo() {},
+    closePath() {}, strokeText() {}, fillText() {}
+  };
+  const land = makeNode({ width: 36, height: 24, getContext: () => ctxStub });
+  const transit = makeNode({ width: 36, height: 24, hidden: false, getContext: () => ctxStub });
+  const dot = makeNode();
+  const coordinates = makeNode({ hidden: true });
+  const restore = makeNode();
+  const layers = makeNode();
+  const legend = makeNode({ hidden: false });
+  const zoom = makeNode();
+  const collapse = makeNode({ offsetHeight: 46 });
+  const panel = makeNode({
+    querySelector(sel) {
+      return { '#map-toggle': layers, '#map-legend': legend, '#map-zoom': zoom, '#map-collapse': collapse }[sel] ?? null;
+    }
+  });
+  const map = makeNode({
+    parentElement: panel,
+    querySelector(sel) {
+      return { canvas: land, '#map-transit': transit, '#map-player': dot, '#map-coordinates': coordinates, svg: restore }[sel] ?? null;
+    }
+  });
+
+  const prevDoc = globalThis.document, prevWin = globalThis.window;
+  const prevW = globalThis.innerWidth, prevH = globalThis.innerHeight;
+  globalThis.innerWidth = 1024;
+  globalThis.innerHeight = 768;
+  globalThis.document = {
+    createElement: () => makeNode(),
+    querySelector: () => null
+  };
+  globalThis.window = { addEventListener() {} };
+  t.after(() => {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.innerWidth = prevW;
+    globalThis.innerHeight = prevH;
+  });
+
+  const shown = [];
+  const travelled = [];
+  createMinimap(map, () => {}, station => shown.push(station.name), target => travelled.push(target));
+
+  // Helper to convert world (x, z) to client coords inside the 900x600 padded canvas rect.
+  const worldToClient = (wx, wz) => ({
+    clientX: (wx / (720 * 1.2) + 0.5) * 900,
+    clientY: ((wz - 120) / (480 * 1.2) + 0.5) * 600
+  });
+  const dewPt = worldToClient(-15.6, 9);
+
+  // Double-clicking the small map to enlarge must NOT trigger a stray teleport on the 2nd click.
+  map.onclick({ detail: 1, target: map, ...dewPt });
+  assert.equal(map.getAttribute('aria-expanded'), 'true');
+  map.onclick({ detail: 2, target: map, ...dewPt });
+  assert.equal(travelled.length, 0);
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(shown.length, 1);
+
+  // Wait for double-tap window to expire, then double-click a hub station to teleport directly.
+  await new Promise(r => setTimeout(r, 120));
+  shown.length = 0;
+  const skyPt = worldToClient(skyHub.at[0], skyHub.at[2]);
+  map.onclick({ detail: 1, target: map, ...skyPt });
+  map.onclick({ detail: 2, target: map, ...skyPt });
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(shown.length, 0);
+  assert.equal(travelled.length, 1);
+  assert.equal(travelled[0].name, skyHub.name);
+  assert.equal(map.getAttribute('aria-expanded'), 'false');
 });

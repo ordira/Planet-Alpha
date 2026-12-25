@@ -8,7 +8,7 @@ export class Building {
   }
 
   mount(chunk, world, layer) {
-    const batch = new InstanceManager(chunk.assets, layer !== 'outline');
+    const batch = new InstanceManager(chunk.assets, layer !== 'outline', true);
     batch.root.name = `${this.room.id}:${layer}`;
     for (const component of this.components[layer]) component(batch, this.room);
     batch.mount(world);

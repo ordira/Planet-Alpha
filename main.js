@@ -80,9 +80,21 @@ async function boot() {
     mobile?.resetControls();
     stationDialog.showModal();
   }
-  const updateMap = createMinimap($('minimap'), focus, showStation);
+  const travelTo = site => {
+    menu(false);
+    engine.travel(site).catch(showError);
+    focus();
+  };
+  const updateMap = createMinimap($('minimap'), focus, showStation, travelTo);
   const board = $('board');
   const stop = $('stop');
+  const lie = $('lie');
+  const toggleLie = () => {
+    if (interactions.focused?.recline) interactions.focused = null;
+    else movement.recline();
+    focus();
+  };
+  lie.onclick = toggleLie;
   const openBoard = () => {
     const station = movement.nearbyStation();
     if (station) showStation(station);
@@ -117,11 +129,7 @@ async function boot() {
   for (const site of sites) {
     const button = document.createElement('button');
     button.textContent = site.name;
-    button.onclick = () => {
-      menu(false);
-      engine.travel(site).catch(showError);
-      focus();
-    };
+    button.onclick = () => travelTo(site);
     places.append(button);
   }
   $('travel').onclick = () => menu(places.hidden);
@@ -159,9 +167,11 @@ async function boot() {
     action,
     board,
     stop,
+    lie,
     onAction: activate,
     onBoard: openBoard,
-    onStop: stopNext
+    onStop: stopNext,
+    onLie: toggleLie
   });
   const loadDefaults = mobile.loadDefaults;
   if (loadDefaults) quality.value = loadDefaults.quality;
@@ -189,12 +199,12 @@ async function boot() {
       focus();
     };
   }
-  movement.bind($('world'), activate, toggle);
+  movement.bind($('world'), activate, toggle, toggleLie);
   $('motion').onclick = toggle;
   action.onclick = activate;
   await engine.travel(sites[0]);
   loading.textContent = 'Lighting the canopy…';
-  let current, prompt, flying, seated, riding, boarding, trip, lightMode = lighting.mode;
+  let current, prompt, flying, seated, riding, boarding, trip, reclining, lightMode = lighting.mode;
   await engine.start(() => {
     mobile.update();
     if (lighting.mode !== lightMode) {
@@ -253,6 +263,12 @@ async function boot() {
       prompt = actionText;
       action.hidden = !actionText;
       action.textContent = actionText;
+    }
+    const lieText = movement.canRecline() ? mobile.formatLiePrompt() : null;
+    if (lieText !== reclining) {
+      reclining = lieText;
+      lie.hidden = !lieText;
+      lie.textContent = lieText ?? '';
     }
     loading.hidden = true;
   });

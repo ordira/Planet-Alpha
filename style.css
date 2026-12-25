@@ -223,13 +223,14 @@ p { font-size: 13px; line-height: 1.6; color: #cce6de; }
 #vertical button:disabled { opacity: .35; cursor: default; }
 html.mobile .touch { display: grid; }
 html.mobile #tips, html.mobile kbd { display: none; }
-html.mobile #action, html.mobile #board, html.mobile #stop {
+html.mobile #action, html.mobile #board, html.mobile #lie, html.mobile #stop {
   border-color: #ffe4a1a6; min-height: 40px; padding: 7px 13px; border-radius: 20px;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   transition: transform .08s, background .12s;
 }
 html.mobile #action.pressed, html.mobile #action:active,
 html.mobile #board.pressed, html.mobile #board:active,
+html.mobile #lie.pressed, html.mobile #lie:active,
 html.mobile #stop.pressed, html.mobile #stop:active {
   background: var(--gold); color: #143f38; transform: scale(.96);
 }
@@ -263,7 +264,7 @@ html.mobile #actions {
   max-width: none;
   gap: 6px;
 }
-html.mobile #action, html.mobile #board, html.mobile #riding {
+html.mobile #action, html.mobile #board, html.mobile #lie, html.mobile #riding {
   max-width: min(100%, 260px);
   white-space: normal;
   text-align: center;

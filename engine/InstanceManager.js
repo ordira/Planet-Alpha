@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { overlapsBuilding } from '../world/geography.js';
 import { overlapsLightway } from '../world/lightways.js';
 
 const up = new T.Vector3(0, 1, 0);
@@ -15,9 +16,10 @@ export class InstanceManager {
   releases = [];
   buildings = [];
 
-  constructor(assets, detailed) {
+  constructor(assets, detailed, isBuilding = false) {
     this.assets = assets;
     this.detailed = detailed;
+    this.isBuilding = isBuilding;
   }
 
   part(parent, shape, color, x, y, z, w, h, d, style = 'solid') {
@@ -40,16 +42,17 @@ export class InstanceManager {
     if (rotation.isQuaternion) transform.quaternion.copy(rotation);
     else transform.rotation.set(...rotation, 'YXZ');
     transform.updateMatrix();
-    if (shape === 'crown' || style === 'foliage' || style === 'wind') {
+    if (shape === 'crown' || style === 'foliage' || style === 'wind' || style === 'petal') {
       const geometry = this.assets.shapes[shape];
       if (!geometry.boundingBox) geometry.computeBoundingBox();
       plantBounds.copy(geometry.boundingBox);
-      if (style === 'wind') {
+      if (style === 'wind' || style === 'petal') {
         const sway = this.assets.windAmplitude * plantBounds.max.y;
         plantBounds.min.x -= sway;
         plantBounds.max.x += sway;
       }
-      if (overlapsLightway(plantBounds.applyMatrix4(transform.matrix))) return false;
+      plantBounds.applyMatrix4(transform.matrix);
+      if (overlapsLightway(plantBounds) || (!this.isBuilding && overlapsBuilding(plantBounds))) return false;
     }
     const id = `${shape}:${style}`;
     if (!this.batches.has(id)) this.batches.set(id, { shape, style, items: [] });

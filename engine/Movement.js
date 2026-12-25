@@ -19,6 +19,7 @@ export class Movement {
   constructor(scene, camera, assets, collisions, interactions) {
     Object.assign(this, { camera, collisions, interactions });
     this.avatar = winged(assets, true, 0xcaff91);
+    this.avatar.root.rotation.order = 'YXZ';
     this.avatar.root.scale.setScalar(1.18);
     scene.add(this.avatar.root);
   }
@@ -172,6 +173,31 @@ export class Movement {
     }
   }
 
+  canRecline() {
+    return !this.flying && !this.fallSpeed && !this.ride && !this.interactions.focused
+      && this.collisions.indoors(this.position);
+  }
+
+  recline() {
+    if (!this.canRecline()) return false;
+    const seat = this.position.clone(), yaw = this.avatar.root.rotation.y;
+    const target = seat.clone().add(new Vector3(0, .25, 0));
+    let eye = seat.clone().add(new Vector3(0, 1.35, 0));
+    const angles = [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4, 0, Math.PI];
+    outer: for (const radius of [1.35, .95]) {
+      for (const offset of angles) {
+        const a = yaw + offset;
+        const cand = new Vector3(seat.x + Math.sin(a) * radius, seat.y + 1.15, seat.z + Math.cos(a) * radius);
+        if (this.collisions.indoors(cand) && !this.collisions.blocked(cand.x, cand.y - .35, cand.z, .16, .6)) {
+          eye = cand;
+          break outer;
+        }
+      }
+    }
+    this.interactions.focused = { label: 'Lie down', returnLabel: 'Stand up', seat, yaw, eye, target, recline: true };
+    return true;
+  }
+
   seatedCamera() {
     const focus = this.interactions.focused;
     if (!focus?.seat) {
@@ -233,10 +259,17 @@ export class Movement {
     if (focus) {
       this.velocity.setScalar(0);
       if (seat) {
-        avatar.position.copy(focus.seat);
-        avatar.position.y += .27;
-        avatar.rotation.y = focus.yaw;
-        this.avatar.flap(time, 0, true, true);
+        if (focus.recline) {
+          avatar.position.copy(focus.seat);
+          avatar.position.y += .22;
+          avatar.rotation.set(-Math.PI / 2, focus.yaw, 0);
+          this.avatar.flap(time, 0, true, false, false, false, true);
+        } else {
+          avatar.position.copy(focus.seat);
+          avatar.position.y += .27;
+          avatar.rotation.set(0, focus.yaw, 0);
+          this.avatar.flap(time, 0, true, true);
+        }
         if (seat.behind) this.followHero(focus.seat, seat, 2.4, dt);
         else {
           this.camera.position.copy(focus.eye);
@@ -264,6 +297,8 @@ export class Movement {
     const onRail = Boolean(this.ride && !this.ride.route.cart && !this.ride.route.trunk);
     const bob = onRail ? .025 : .08;
     const lift = this.flying ? .76 + bob * Math.sin(time * 3) : .44 + .055 * Math.abs(swing);
+    avatar.rotation.x = 0;
+    avatar.rotation.z = 0;
     this.avatar.root.position.y += MathUtils.lerp(lift, .27, this.ride?.seated ?? 0);
     this.avatar.flap(time, swing, !this.flying || onCart, onCart, Boolean(this.ride && !onCart), onRail);
     this.followHero(p, this, this.zoom, dt);
@@ -289,13 +324,14 @@ export class Movement {
     this.camera.lookAt(aim);
   }
 
-  bind(canvas, activate, toggle) {
+  bind(canvas, activate, toggle, recline) {
     window.addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
       if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (!e.repeat && e.code === 'KeyF') activate();
       if (!e.repeat && e.code === 'KeyC') this.focusHero();
+      if (!e.repeat && e.code === 'KeyL') recline?.();
       if (!e.repeat && e.code === 'Space') toggle();
       if (e.code === 'Escape') this.interactions.focused = null;
       this.keys.add(e.code);

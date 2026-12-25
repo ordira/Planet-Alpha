@@ -1,4 +1,4 @@
-import { bank, biome, bounds, desert, desertStops, inWorld, mesa, nearSettlement, path, random, settlements, sites, skyBridges, tau, valleyCenter, valleyDistance, wetland } from '../world/geography.js';
+import { allBuildings, bank, biome, bounds, desert, desertStops, FLIGHT_CEILING, ground, inWorld, mesa, nearSettlement, path, random, settlements, sites, skyBridges, tau, valleyCenter, valleyDistance, wetland } from '../world/geography.js';
 import { hubs, lines, localBlue, railColor, stations, trunkColor } from '../world/lightways.js';
 import { flowerRail, flowerStops, onRing } from '../world/flowerRail.js';
 
@@ -10,6 +10,80 @@ const mapped = sites.filter(site => site.map);
 const buildings = [...mapped, ...settlements.filter(s => !mapped.some(site => site.id === s.id))]
   .flatMap(site => site.buildings ?? []);
 const landmarks = mapped.map(({ at, map }) => map.anchor ?? [at[0], at[2]]);
+
+const siteByName = new Map(sites.map(site => [site.name, site]));
+const siteByLabel = new Map(mapped.filter(s => s.map?.label).map(s => [s.map.label, s]));
+const floatingByName = new Map(settlements.filter(s => s.floating && s.id !== 'sky').map(s => [s.name, s]));
+const siteTarget = site => ({ name: site.name, at: [...site.at], yaw: site.yaw ?? 0, pitch: site.pitch ?? .14 });
+const floatingTarget = s => ({ name: s.name, at: [s.at[0], s.at[1] + 1.4, s.at[2]], yaw: 0, pitch: s.pitch ?? .18 });
+function stationTarget(station) {
+  const site = siteByName.get(station.name) ?? siteByLabel.get(station.name);
+  if (site) return siteTarget(site);
+  const floating = floatingByName.get(station.name);
+  if (floating) return floatingTarget(floating);
+  return { name: station.name, at: [station.position.x, station.position.y + 1.2, station.position.z], yaw: 0, pitch: .14 };
+}
+
+const pointTargets = [
+  ...stations.map(station => ({ x: station.position.x, z: station.position.z, target: stationTarget(station) })),
+  ...sites.map(site => ({ x: site.at[0], z: site.at[2], target: siteTarget(site) })),
+  ...[...floatingByName.values()].map(s => ({ x: s.at[0], z: s.at[2], target: floatingTarget(s) }))
+];
+const labelTargets = [
+  ...mapped.map((site, i) => ({
+    x: landmarks[i][0], z: landmarks[i][1],
+    hub: Boolean(hubs.find(h => h.name === site.name)),
+    target: siteTarget(site)
+  })),
+  ...flowerStops.map(stop => {
+    const { x, z } = onRing(stop.angle, 33, 1);
+    return { x, z, hub: false, target: stationTarget(stop) };
+  }),
+  ...desertStops.flatMap(({ name, at: [x, , z] }) => {
+    const match = stations.find(s => s.name === name);
+    return match ? [{ x, z: z + 6, hub: false, target: stationTarget(match) }] : [];
+  }),
+  ...[...floatingByName.values()].map(s => ({ x: s.at[0], z: s.at[2] + 6, hub: false, target: floatingTarget(s) }))
+];
+
+export function resolveMapTarget(x, z, rect, { overview = false, transitVisible = true } = {}) {
+  const pxX = rect.width / width, pxZ = rect.height / height;
+  let bestPoint = null, bestDistance = 18;
+  for (const candidate of pointTargets) {
+    const d = Math.hypot((x - candidate.x) * pxX, (z - candidate.z) * pxZ);
+    if (d <= bestDistance) {
+      bestDistance = d;
+      bestPoint = candidate.target;
+    }
+  }
+  if (bestPoint) return bestPoint;
+
+  let bestLabel = null, bestScore = 1;
+  for (const candidate of labelTargets) {
+    if (overview && !candidate.hub) continue;
+    const rx = candidate.hub ? 44 : 36, ry = candidate.hub ? 16 : 14;
+    const score = Math.hypot((x - candidate.x) * pxX / rx, (z - candidate.z) * pxZ / ry);
+    if (score <= bestScore) {
+      bestScore = score;
+      bestLabel = candidate.target;
+    }
+  }
+  if (bestLabel) return bestLabel;
+
+  if (!inWorld(x, z)) return null;
+  let y = Math.max(0, ground(x, z)) + 2.5;
+  for (const b of allBuildings) {
+    if (Math.hypot(x - b.x, z - b.z) <= Math.max(b.width, b.depth) + 1) {
+      y = Math.max(y, b.y + b.height + 1.5);
+    }
+  }
+  y = Math.min(FLIGHT_CEILING - 1, y);
+  return { name: `X ${Math.round(x)}, Z ${Math.round(z)}`, at: [x, y, z], yaw: 0, pitch: .14 };
+}
+
+const DOUBLE_TAP_MS = 350;
+const DOUBLE_TAP_RADIUS = 24;
+const STATION_CLICK_DELAY_MS = 260;
 
 function preset({ x, z }, local) {
   if (!local) return { x: 0, z: centerZ, scale: 1 };
@@ -278,7 +352,7 @@ function drawTransit(canvas, expanded, route, next, destination) {
   }
 }
 
-export function createMinimap(map, focusWorld, showStation) {
+export function createMinimap(map, focusWorld, showStation, travelTo) {
   const panel = map.parentElement;
   const land = map.querySelector('canvas');
   drawLand(land);
@@ -330,9 +404,16 @@ export function createMinimap(map, focusWorld, showStation) {
   let expanded = false, collapsed = false, side = 'left', pointer, dragged = false, location;
   const player = { x: 0, z: 0 };
   let coordinateTimer, local = false, view;
+  let lastTap = null, singleClickTimer = null;
+  function clearPendingTap() {
+    clearTimeout(singleClickTimer);
+    singleClickTimer = null;
+    lastTap = null;
+  }
   const zoom = panel.querySelector('#map-zoom');
   const collapse = panel.querySelector('#map-collapse');
   function setPreset(useLocal) {
+    clearPendingTap();
     local = useLocal;
     view = undefined;
     clearTimeout(coordinateTimer);
@@ -389,6 +470,7 @@ export function createMinimap(map, focusWorld, showStation) {
   }
   function setCollapsed(nextState) {
     if (collapsed === nextState) return;
+    clearPendingTap();
     if (nextState && expanded) toggle();
     if (pointer) {
       map.releasePointerCapture?.(pointer.id);
@@ -427,6 +509,7 @@ export function createMinimap(map, focusWorld, showStation) {
   }
   function toggle() {
     if (collapsed) return setCollapsed(false);
+    clearPendingTap();
     if (pointer) map.releasePointerCapture(pointer.id);
     pointer = null;
     expanded = !expanded;
@@ -453,6 +536,7 @@ export function createMinimap(map, focusWorld, showStation) {
     const dx = e.clientX - pointer.x, dy = e.clientY - pointer.y;
     if (!dragged && Math.hypot(dx, dy) < 5) return;
     dragged = true;
+    clearPendingTap();
     const { rect, view: start } = pointer;
     if (!expanded) return place(rect.left + dx, rect.top + dy);
     coordinates.hidden = true;
@@ -466,6 +550,7 @@ export function createMinimap(map, focusWorld, showStation) {
   map.onwheel = e => {
     if (!expanded) return;
     e.preventDefault();
+    clearPendingTap();
     if (pointer || !e.deltaY) return;
     const anchor = unprojectPosition(e, land.getBoundingClientRect());
     const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? map.clientHeight : 1);
@@ -482,8 +567,33 @@ export function createMinimap(map, focusWorld, showStation) {
     if (!expanded || e.detail === 0 || restore.contains(e.target)) return toggle();
     const bounds = land.getBoundingClientRect();
     const { x, z } = unprojectPosition(e, bounds);
+    const now = performance.now();
+    const cx = e.clientX ?? 0, cy = e.clientY ?? 0;
+    const isDouble = Boolean(
+      travelTo
+      && lastTap
+      && now - lastTap.time <= DOUBLE_TAP_MS
+      && Math.hypot(cx - lastTap.x, cy - lastTap.y) <= DOUBLE_TAP_RADIUS
+    );
+    if (isDouble) {
+      clearPendingTap();
+      clearTimeout(coordinateTimer);
+      coordinates.hidden = true;
+      const target = resolveMapTarget(x, z, bounds, {
+        overview: map.classList.contains('overview'),
+        transitVisible: !transit.hidden
+      });
+      if (target) {
+        toggle();
+        travelTo(target);
+      }
+      return;
+    }
+    lastTap = { time: now, x: cx, y: cy };
     if (!inWorld(x, z)) {
       coordinates.hidden = true;
+      clearTimeout(singleClickTimer);
+      singleClickTimer = null;
       return;
     }
     if (!transit.hidden) {
@@ -497,7 +607,16 @@ export function createMinimap(map, focusWorld, showStation) {
       }
       if (nearest) {
         coordinates.hidden = true;
-        showStation(nearest, toggle);
+        clearTimeout(singleClickTimer);
+        if (travelTo) {
+          singleClickTimer = setTimeout(() => {
+            singleClickTimer = null;
+            lastTap = null;
+            if (expanded) showStation(nearest, toggle);
+          }, STATION_CLICK_DELAY_MS);
+        } else {
+          showStation(nearest, toggle);
+        }
         return;
       }
     }

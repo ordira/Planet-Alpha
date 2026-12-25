@@ -6,7 +6,7 @@ const CLICK_SUPPRESS_MS = 450;
 
 export const MOBILE_LOAD_DEFAULTS = Object.freeze({
   quality: 'medium',
-  musicVolume: 20,
+  musicVolume: 16,
   natureVolume: 40
 });
 
@@ -39,18 +39,21 @@ export class MobileEngine {
     action = null,
     board = null,
     stop = null,
+    lie = null,
     onAction = null,
     onBoard = null,
     onStop = null,
+    onLie = null,
     root = globalThis.document?.documentElement ?? null,
     env = globalThis
   }) {
-    Object.assign(this, { movement, interactions, stick, vertical, action, board, stop, root, env });
+    Object.assign(this, { movement, interactions, stick, vertical, action, board, stop, lie, root, env });
     this.ascendButton = vertical?.querySelector('[data-vertical="up"], [data-key="KeyQ"]') ?? null;
     this.descendButton = vertical?.querySelector('[data-vertical="down"], [data-key="KeyE"]') ?? null;
     this.onAction = onAction;
     this.onBoard = onBoard;
     this.onStop = onStop;
+    this.onLie = onLie;
     this.refreshEnvironment();
     this.#bind();
   }
@@ -150,6 +153,10 @@ export class MobileEngine {
     return this.active ? 'Stop next · Tap' : 'Stop next · F';
   }
 
+  formatLiePrompt() {
+    return this.active ? 'Lie down · Tap' : 'Lie down · L';
+  }
+
   shouldShowRidePrompt(ride) {
     if (!ride) return false;
     return !this.active || Boolean(ride.route?.cart);
@@ -231,6 +238,7 @@ export class MobileEngine {
     if (this.action && this.onAction) this.#bindPromptTap(this.action, this.onAction);
     if (this.board && this.onBoard) this.#bindPromptTap(this.board, this.onBoard);
     if (this.stop && this.onStop) this.#bindPromptTap(this.stop, this.onStop);
+    if (this.lie && this.onLie) this.#bindPromptTap(this.lie, this.onLie);
   }
 
   #bindStick(stick) {

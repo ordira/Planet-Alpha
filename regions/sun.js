@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 
 export function build(b) {
   deck(b, -18, 27, -24, 7, true);
-  bridge(b, { start: [-13, 27, -20], end: [-4, 32, -9], arch: -.8 });
+  bridge(b, { start: [-13, 27, -20], end: [-5.5, 32, -8.5], arch: -.8 });
   for (let i = 0; i < 12; i++) {
     const x = -18 + Math.sin(i * .52) * 5, z = -24 + Math.cos(i * .52) * 5;
     flower(b, x, 27.35, z, 1.42, 0xffad27, 13);

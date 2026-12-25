@@ -60,6 +60,7 @@
   </div>
   <div id="actions">
     <button class="glass" id="action" hidden></button>
+    <button class="glass" id="lie" hidden></button>
     <button class="glass" id="board" hidden></button>
     <div class="glass" id="riding" hidden>
       <span id="trip"></span>
@@ -98,13 +99,13 @@
     <div id="audio">
       <div class="channel">
         <label><input type="checkbox" id="music" checked>Map music</label>
-        <input type="range" id="music-volume" aria-label="Map music volume" value="30">
-        <output for="music-volume">30%</output>
+        <input type="range" id="music-volume" aria-label="Map music volume" value="16">
+        <output for="music-volume">16%</output>
       </div>
       <div class="channel">
         <label><input type="checkbox" id="nature" checked>Nature &amp; motion</label>
-        <input type="range" id="nature-volume" aria-label="Nature and motion volume" value="70">
-        <output for="nature-volume">70%</output>
+        <input type="range" id="nature-volume" aria-label="Nature and motion volume" value="40">
+        <output for="nature-volume">40%</output>
       </div>
       <p id="audio-error" role="alert" hidden></p>
     </div>
@@ -116,9 +117,10 @@
       <dt>Space</dt><dd>Fly / Walk</dd>
       <dt>Q / E</dt><dd>Rise / Descend</dd>
       <dt>F</dt><dd>Doors / Interact / Return</dd>
+      <dt>L</dt><dd>Lie down (indoors)</dd>
     </dl>
     <p>Press F by a door, then walk through. In Starlight Hall, approach the orrery, lamps or seats and press F. While seated, drag to look around, scroll or pinch to zoom, and press F or Esc to stand up.</p>
-    <p>Drag the small map to move it or click to enlarge it. On the enlarged map, click for X/Z coordinates, drag to pan and scroll to zoom at the pointer. Use the top-right icon or Esc to restore it. The red dot marks your position.</p>
+    <p>Drag the small map to move it or click to enlarge it. On the enlarged map, click for X/Z coordinates, double-click or double-tap a landmark or location to travel directly, drag to pan and scroll to zoom at the pointer. Use the top-right icon or Esc to restore it. The red dot marks your position.</p>
     <p>Toggle Lightways on the map. Switch between World and Local and tap a station for details. Purple C tubes connect hubs directly; yellow L lines link major landmarks; blue and green V loops serve villages.</p>
     <p>At C5 Flower Fairy Valley, walk south to the Flower Market canopy. Press F to board the crystal flower cart for one garden or the full loop. F stops at the next garden.</p>
     <p>Near a glowing ring, click it or use Lightway to pick a destination. F requests the next stop while riding; Space releases you into flight.</p>

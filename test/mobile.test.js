@@ -114,8 +114,9 @@ function createHarness(envOptions = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhon
   const action = createElement();
   const board = createElement();
   const stop = createElement();
+  const lie = createElement();
   const env = createEnv(envOptions);
-  const calls = { action: 0, board: 0, stop: 0 };
+  const calls = { action: 0, board: 0, stop: 0, lie: 0 };
   const mobile = new MobileEngine({
     movement,
     interactions,
@@ -124,13 +125,15 @@ function createHarness(envOptions = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhon
     action,
     board,
     stop,
+    lie,
     onAction: () => { calls.action++; },
     onBoard: () => { calls.board++; },
     onStop: () => { calls.stop++; },
+    onLie: () => { calls.lie++; },
     root,
     env
   });
-  return { collisions, interactions, movement, root, stick, up, down, vertical, action, board, stop, env, calls, mobile };
+  return { collisions, interactions, movement, root, stick, up, down, vertical, action, board, stop, lie, env, calls, mobile };
 }
 
 test('isMobileDevice detects phones, iPads and coarse touch screens but excludes desktops', () => {
@@ -243,10 +246,11 @@ test('mobile up button takes off into flight and down button auto-lands to walki
 });
 
 test('tapping F prompts directly triggers actions on mobile without double-firing click', () => {
-  const { action, board, stop, calls, mobile } = createHarness();
+  const { action, board, stop, lie, calls, mobile } = createHarness();
   assert.equal(mobile.formatActionPrompt('Open Dewdrop House'), 'Open Dewdrop House  ·  Tap');
   assert.equal(mobile.formatBoardPrompt('Lightway', 'C1 Dewdrop Village', false), 'Lightway · C1 Dewdrop Village · Tap');
   assert.equal(mobile.formatStopPrompt(), 'Stop next · Tap');
+  assert.equal(mobile.formatLiePrompt(), 'Lie down · Tap');
 
   // Touch tap on #action triggers onAction and suppresses synthetic follow-up click.
   action.dispatch('pointerdown', { pointerId: 21, pointerType: 'touch', clientX: 100, clientY: 200 });
@@ -273,6 +277,17 @@ test('tapping F prompts directly triggers actions on mobile without double-firin
   stop.dispatch('pointerdown', { pointerId: 24, pointerType: 'touch', clientX: 50, clientY: 50 });
   stop.dispatch('pointerup', { pointerId: 24, pointerType: 'touch', clientX: 50, clientY: 50 });
   assert.equal(calls.stop, 1);
+
+  lie.dispatch('pointerdown', { pointerId: 25, pointerType: 'touch', clientX: 50, clientY: 50 });
+  assert.equal(lie.classList.contains('pressed'), true);
+  lie.dispatch('pointerup', { pointerId: 25, pointerType: 'touch', clientX: 50, clientY: 50 });
+  assert.equal(lie.classList.contains('pressed'), false);
+  assert.equal(calls.lie, 1);
+
+  let lieClickRan = false;
+  lie.addEventListener('click', () => { lieClickRan = true; });
+  lie.dispatch('click', {});
+  assert.equal(lieClickRan, false);
 });
 
 test('Lightway flight hides the riding banner on mobile while keeping Flower Cart and desktop prompts', () => {
@@ -294,9 +309,9 @@ test('Lightway flight hides the riding banner on mobile while keeping Flower Car
   env.setCoarse(true);
 });
 
-test('mobile load defaults set Medium graphics, 20% map music and 40% nature sound', () => {
+test('mobile load defaults set Medium graphics, 16% map music and 40% nature sound', () => {
   const { mobile } = createHarness();
-  assert.deepEqual(mobile.loadDefaults, { quality: 'medium', musicVolume: 20, natureVolume: 40 });
+  assert.deepEqual(mobile.loadDefaults, { quality: 'medium', musicVolume: 16, natureVolume: 40 });
   assert.equal(MOBILE_LOAD_DEFAULTS.quality, 'medium');
 
   const desktop = createHarness({
@@ -309,9 +324,9 @@ test('mobile load defaults set Medium graphics, 20% map music and 40% nature sou
   const makeChannelDom = () => {
     const elements = {
       music: { checked: true },
-      'music-volume': { value: '30', nextElementSibling: { value: '30%' } },
+      'music-volume': { value: '16', nextElementSibling: { value: '16%' } },
       nature: { checked: true },
-      'nature-volume': { value: '70', nextElementSibling: { value: '70%' } }
+      'nature-volume': { value: '40', nextElementSibling: { value: '40%' } }
     };
     return {
       elements,
@@ -328,13 +343,13 @@ test('mobile load defaults set Medium graphics, 20% map music and 40% nature sou
     setItem: (k, v) => store.set(k, v)
   };
 
-  // Mobile load overrides stale storage with 20% music and 40% nature, enabled by default.
+  // Mobile load overrides stale storage with 16% music and 40% nature, enabled by default.
   const mobileDom = makeChannelDom();
   const musicVol = bindChannel('music', () => {}, mobile.loadDefaults.musicVolume, mobileDom.doc, storage);
   const natureVol = bindChannel('nature', () => {}, mobile.loadDefaults.natureVolume, mobileDom.doc, storage);
-  assert.equal(musicVol(), 0.2);
+  assert.equal(musicVol(), 0.16);
   assert.equal(natureVol(), 0.4);
-  assert.equal(mobileDom.elements['music-volume'].nextElementSibling.value, '20%');
+  assert.equal(mobileDom.elements['music-volume'].nextElementSibling.value, '16%');
   assert.equal(mobileDom.elements['nature-volume'].nextElementSibling.value, '40%');
 
   // Desktop load without preset restores saved localStorage values.

@@ -9,6 +9,7 @@ import { InstanceManager } from '../engine/InstanceManager.js';
 import { InteractionManager } from '../engine/InteractionManager.js';
 import { Movement } from '../engine/Movement.js';
 import { terrain } from '../generators/terrain.js';
+import { landscape } from '../generators/botany.js';
 import { makeSounds } from '../generators/sounds.js';
 import { bridge, buildSettlement, house } from '../generators/architecture.js';
 import { generateSettlement, generateSettlements, homes } from '../generators/settlement.js';
@@ -18,7 +19,7 @@ import { build as lakes } from '../regions/lakes.js';
 import { build as saguaro } from '../regions/saguaro.js';
 import { build as orchard } from '../regions/orchard.js';
 import { build as forest } from '../regions/wilds.js';
-import { bank, cell, desertStops, flowerValley, ground, key, moonlightVillage, settlements, SIZE, sites, skyBridges, skyHub, village, market, wilds, windleaf } from '../world/geography.js';
+import { bank, bounds, canopyCouncil, cell, desertStops, flowerValley, ground, key, moonlightVillage, regions, settlements, SIZE, sites, skyBridges, skyHub, village, market, wilds, windleaf } from '../world/geography.js';
 
 const assets = new AssetManager();
 
@@ -911,4 +912,171 @@ test('camera-relative diagonal running is normalized and inspection freezes move
   movement.update(.05, 2);
   assert.deepEqual(movement.position, position);
   assert.deepEqual(movement.camera.position, eye);
+});
+
+test('Council Dome has four chairs, all buildings stay clear of exterior clutter, and house floors allow lying down', async () => {
+  // 1. Council Dome chairs & pendant
+  {
+    const { chunk, actions, collisions, movement, sync } = buildingScene(heartwood);
+    const domeRecipe = canopyCouncil.buildings[0];
+    movement.position.set(domeRecipe.x, domeRecipe.y + .16, domeRecipe.z);
+    sync();
+    const { room } = chunk.buildings.find(b => b.room.id === domeRecipe.id);
+    const chairs = [...actions.actions].filter(a => a.label === 'Join the council' && room.inside(a.position));
+    assert.equal(chairs.length, 4);
+    for (const c of chairs) {
+      assert.ok(room.inside(c.seat));
+      assert.ok(room.inside(c.eye));
+      assert.ok(!collisions.blocked(c.eye.x, c.eye.y - .35, c.eye.z, .16, .6));
+      assert.ok(!collisions.blocked(c.seat.x, c.seat.y, c.seat.z + (c.seat.z > domeRecipe.z ? .9 : -.9), .15, .5)
+        || !collisions.blocked(c.seat.x + (c.seat.x > domeRecipe.x ? .9 : -.9), c.seat.y, c.seat.z, .15, .5));
+    }
+    const lamps = [...actions.actions].filter(a => a.label === 'Turn off pendant' && room.inside(a.position));
+    assert.equal(lamps.length, 1);
+
+    // 2. Floor lie-down in Council Dome & Dewdrop House
+    const dewRecipe = village.buildings[0];
+    for (const r of [domeRecipe, dewRecipe]) {
+      const floorSpot = r === dewRecipe ? new Vector3(r.x, r.y + .16, r.z + .5) : new Vector3(r.x, r.y + .16, r.z + 2.6);
+      movement.position.copy(floorSpot);
+      sync();
+      movement.flying = true;
+      movement.fallSpeed = 0;
+      movement.interactions.focused = null;
+      assert.equal(movement.canRecline(), false, `${r.name} flying`);
+      movement.flying = false;
+      assert.equal(movement.canRecline(), true, `${r.name} standing indoors`);
+      assert.equal(movement.recline(), true, `${r.name} recline`);
+      assert.equal(movement.interactions.focused.recline, true);
+      assert.ok(collisions.indoors(movement.interactions.focused.eye));
+      assert.ok(!collisions.blocked(
+        movement.interactions.focused.eye.x,
+        movement.interactions.focused.eye.y - .35,
+        movement.interactions.focused.eye.z,
+        .16, .6
+      ));
+      movement.update(1 / 60, 0);
+      assert.equal(movement.avatar.root.rotation.x, -Math.PI / 2);
+      actions.activate(movement.position);
+      assert.equal(movement.interactions.focused, null);
+      movement.update(1 / 60, 1 / 60);
+      assert.equal(movement.avatar.root.rotation.x, 0);
+    }
+
+    // Outdoors cannot recline
+    movement.position.set(-14, 4, 9);
+    movement.flying = false;
+    assert.equal(movement.canRecline(), false);
+    assert.equal(movement.recline(), false);
+    chunk.dispose();
+  }
+
+  // Generated home floor lie-down
+  {
+    const dewSite = settlements.find(s => s.id === 'dew');
+    const homeRecipe = dewSite.buildings.find(b => b.role === 'home');
+    const { chunk, actions, movement, sync } = buildingScene(b => buildSettlement(b, dewSite, homeRecipe.chunk));
+    const { room } = chunk.buildings.find(b => b.room.id === homeRecipe.id);
+    movement.position.copy(room.pos(0, room.sill, .5));
+    sync();
+    movement.flying = false;
+    movement.fallSpeed = 0;
+    assert.equal(movement.canRecline(), true, homeRecipe.name);
+    assert.equal(movement.recline(), true, homeRecipe.name);
+    movement.update(1 / 60, 0);
+    assert.equal(movement.avatar.root.rotation.x, -Math.PI / 2);
+    actions.activate(movement.position);
+    assert.equal(movement.interactions.focused, null);
+    chunk.dispose();
+  }
+
+  // 3. Zero intruding exterior clutter across all 71 buildings in fine & coarse chunks
+  const clutterNames = new Set([
+    'crown:canopy', 'sheet:foliage', 'grass:wind', 'leaf:wind', 'leaf:petal',
+    'bud:glow', 'stone:solid', 'bough:bark', 'bough:solid', 'box:solid'
+  ]);
+  const world = { collisions: new CollisionManager(), interactions: new InteractionManager(), buildingStates: new Map() };
+  const rooms = [], chunks = [], needed = new Set();
+  for (let i = cell(bounds.west); i <= cell(bounds.east); i++) {
+    for (let j = cell(bounds.north); j <= cell(bounds.south); j++) {
+      const id = key(i, j);
+      if (regions[id] || settlements.some(s => s.chunk === id || s.buildings.some(b => b.chunk === id))) {
+        for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) needed.add(key(i + di, j + dj));
+      }
+    }
+  }
+  for (const id of needed) {
+    const [i, j] = id.split(',').map(Number);
+    for (const detailed of [true, false]) {
+      const chunk = new InstanceManager(assets, detailed);
+      terrain(chunk, i * SIZE, j * SIZE);
+      landscape(chunk, i * SIZE, j * SIZE);
+      if (detailed) {
+        if (regions[id]) (await regions[id]()).build(chunk);
+        for (const site of settlements) buildSettlement(chunk, site, id);
+      }
+      chunk.mount(world);
+      if (detailed) for (const b of chunk.buildings) if (b.room.footprint) rooms.push(b.room);
+      chunks.push({ id: `${id}:${detailed ? 'fine' : 'coarse'}`, chunk });
+    }
+  }
+  assert.equal(rooms.length, 71);
+  const matrix = new Matrix4(), box = new Box3(), hits = [];
+  for (const { id, chunk } of chunks) {
+    for (const child of chunk.root.children) {
+      if (!child.isInstancedMesh || !clutterNames.has(child.name)) continue;
+      if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+      for (let k = 0; k < child.count; k++) {
+        child.getMatrixAt(k, matrix);
+        box.copy(child.geometry.boundingBox);
+        if (child.material === assets.materials.wind) {
+          const sway = assets.windAmplitude * box.max.y;
+          box.min.x -= sway;
+          box.max.x += sway;
+        }
+        box.applyMatrix4(matrix);
+        for (const room of rooms) {
+          if (box.max.y <= room.y + .06 || box.min.y >= room.y + room.height) continue;
+          const maxR = Math.hypot(room.rx, room.rz) + .4;
+          const cx = Math.max(box.min.x, Math.min(room.x, box.max.x));
+          const cz = Math.max(box.min.z, Math.min(room.z, box.max.z));
+          if (Math.hypot(cx - room.x, cz - room.z) > maxR) continue;
+          let inside = false;
+          if (child.name.startsWith('bough:') || child.name === 'stone:solid') {
+            // Check oriented volume inside the building so diagonal exterior AABBs don't false-positive.
+            const inv = matrix.clone().invert();
+            const probe = new Vector3();
+            const isBough = child.name.startsWith('bough:');
+            const x0 = Math.max(box.min.x, room.x - room.rx), x1 = Math.min(box.max.x, room.x + room.rx);
+            const y0 = Math.max(box.min.y, room.y + .06), y1 = Math.min(box.max.y, room.y + room.height);
+            const z0 = Math.max(box.min.z, room.z - room.rz), z1 = Math.min(box.max.z, room.z + room.rz);
+            for (let u = 0; u <= 6 && !inside; u++) {
+              for (let v = 0; v <= 6 && !inside; v++) {
+                for (let w = 0; w <= 6 && !inside; w++) {
+                  probe.set(x0 + (x1 - x0) * u / 6, y0 + (y1 - y0) * v / 6, z0 + (z1 - z0) * w / 6);
+                  if (!room.footprint(probe.x - room.x, probe.z - room.z, 0)) continue;
+                  probe.applyMatrix4(inv);
+                  if (isBough ? Math.abs(probe.y) <= .5 && Math.hypot(probe.x, probe.z) <= 1 : probe.length() <= 1) {
+                    inside = true;
+                  }
+                }
+              }
+            }
+          } else {
+            for (let u = 0; u <= 6 && !inside; u++) {
+              for (let v = 0; v <= 6 && !inside; v++) {
+                const px = box.min.x + (box.max.x - box.min.x) * u / 6;
+                const pz = box.min.z + (box.max.z - box.min.z) * v / 6;
+                if (room.footprint(px - room.x, pz - room.z, .04)) inside = true;
+              }
+            }
+            if (!inside && room.x >= box.min.x && room.x <= box.max.x && room.z >= box.min.z && room.z <= box.max.z) inside = true;
+          }
+          if (inside) hits.push(`${room.name || room.id} [${room.id}] <- ${child.name} (${id})`);
+        }
+      }
+    }
+  }
+  for (const { chunk } of chunks) chunk.dispose();
+  assert.deepEqual(hits, []);
 });

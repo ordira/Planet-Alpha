@@ -1,11 +1,12 @@
 import { Box3, Vector3 } from 'three';
-import { bank, biome, desertStops, ground, nearSettlement, path, random, SIZE, tau, trackRadius, valleyDistance, windleaf } from '../world/geography.js';
+import { bank, biome, desertStops, ground, nearSettlement, overlapsBuilding, overlapsBuildingPoint, overlapsBuildingSegment, path, random, SIZE, tau, trackRadius, valleyDistance, windleaf } from '../world/geography.js';
 import { overlapsLightway } from '../world/lightways.js';
 
 const greens = [0x177359, 0x36a95e, 0x77bf43, 0xaacf4a, 0x28896a];
 const petals = [0xff668c, 0xffb52d, 0xffeee1, 0xc48aff, 0xff8273];
 
 export function flower(b, x, y, z, r, color, count = 6) {
+  if (!b.isBuilding && overlapsBuildingPoint(x, y + r * .1, z, r + .15)) return;
   for (let i = 0; i < count; i++) {
     b.add('leaf', color, x, y, z, r * .39, r, r * .67, [1.42, i * tau / count, 0], 'petal');
   }
@@ -13,6 +14,7 @@ export function flower(b, x, y, z, r, color, count = 6) {
 }
 
 export function fern(b, x, y, z, r) {
+  if (!b.isBuilding && overlapsBuildingPoint(x, y + r * .4, z, r + .15)) return;
   for (let j = 0; j < 9; j++) {
     b.add('leaf', greens[j % 5], x, y, z, r * .23, r * (1 + .26 * Math.cos(j)), r,
       [.46 + j * .1, j * 2.4, 0], 'wind');
@@ -48,7 +50,8 @@ export function mushroom(b, { x, z, y = ground(x, z), height, radius,
 }
 
 export function vine(b, x, y, z, length) {
-  if (overlapsLightway(new Box3(new Vector3(x, y - length, z), new Vector3(x, y, z)).expandByScalar(.2))) return;
+  const bounds = new Box3(new Vector3(x, y - length, z), new Vector3(x, y, z)).expandByScalar(.3);
+  if (overlapsLightway(bounds) || (!b.isBuilding && overlapsBuilding(bounds))) return;
   b.add('post', 0x346434, x, y - length / 2, z, .027, length, .027);
   for (let i = 0; i < length * 2; i++) {
     b.add('leaf', greens[i % 5], x, y - i * .5, z, .16, .52, .32, [2.36, i * 2.38, 0], 'wind');
@@ -59,6 +62,7 @@ export function vine(b, x, y, z, length) {
 export function tree(b, { x, z, height, radius, fruit = false, hero = false }) {
   const y = hero ? -.85 : ground(x, z);
   const trunk = hero ? 3.55 : height * .047;
+  if (!hero && overlapsBuildingPoint(x, y + height * .4, z, trunk + .35)) return;
   const wood = hero ? 0x805036 : 0x714431;
   function addTrunk() {
     b.shapes.push({ x, z, radius: trunk * .87, extent: trunk, base: y, top: y + height * .85 });
@@ -73,7 +77,7 @@ export function tree(b, { x, z, height, radius, fruit = false, hero = false }) {
   if (hero) {
     for (let i = 0; i < 14; i++) {
       const a = i * tau / 14;
-      let last = new Vector3(x + 8 * Math.sin(a), 0, z + 8 * Math.cos(a));
+      let last = new Vector3(x + 6 * Math.sin(a), -.45, z + 6 * Math.cos(a));
       for (let k = 1; k <= 10; k++) {
         const angle = a + k * .21, r = 3.9 - .19 * k;
         const p = new Vector3(x + r * Math.sin(angle), k * 2.6, z + r * Math.cos(angle));
@@ -96,7 +100,8 @@ export function tree(b, { x, z, height, radius, fruit = false, hero = false }) {
     const fork = new Vector3(x + dx * reach * .59, h - height * .15, z + dz * reach * .59);
     const tip = new Vector3(x + dx * reach, h, z + dz * reach);
     const branch = new Box3().setFromPoints([start, fork, tip]).expandByScalar(trunk * .61);
-    if (overlapsLightway(branch)) continue;
+    if (overlapsLightway(branch) || overlapsBuildingSegment(start, fork, trunk * .61)
+        || overlapsBuildingSegment(fork, tip, trunk * .42)) continue;
     let leafy = false;
     const r = radius * (hero ? .34 : .69);
     for (let k = 0; k < (hero ? 14 : 4); k++) {
@@ -113,8 +118,10 @@ export function tree(b, { x, z, height, radius, fruit = false, hero = false }) {
       }
       if (fruit) {
         for (let n = 0; n < 3; n++) {
-          b.add('ball', n ? 0xff7726 : 0xffc450, px + Math.sin(k + n * 2) * size, h - .37,
-            pz + Math.cos(k + n * 2) * size, .16, .2, .16);
+          const fx = px + Math.sin(k + n * 2) * size, fz = pz + Math.cos(k + n * 2) * size;
+          if (!overlapsBuildingPoint(fx, h - .37, fz, .22)) {
+            b.add('ball', n ? 0xff7726 : 0xffc450, fx, h - .37, fz, .16, .2, .16);
+          }
         }
       }
     }
@@ -164,7 +171,8 @@ export function landscape(b, cx, cz) {
     const [x, z] = point(), height = 6 + 12 * rand();
     if (Math.hypot(x - hall.x, z - hall.z) < hall.width / 2 + height * .5
       && ground(x, z) + height * 1.18 > hall.y) continue;
-    if (bank(x, z) < 2 || path(x, z) < 2 || nearSettlement(x, z, height * .45) || Math.hypot(x, z) < 34 ||
+    if (bank(x, z) < 2 || path(x, z) < 2 || nearSettlement(x, z, height * .45)
+      || overlapsBuildingPoint(x, ground(x, z) + 1.5, z, height * .3 + 1.5) || Math.hypot(x, z) < 34 ||
       Math.hypot(x + 79, z + 76) < 16.5 ||
       (Math.abs(z) < 15 && Math.abs(x) < 49) || (x > 16 && x < 32 && z < 38 && z > 16)) continue;
     const zone = biome(x, z);
@@ -181,6 +189,7 @@ export function landscape(b, cx, cz) {
     const [x, z] = point(), y = ground(x, z), d = bank(x, z);
     const r = .16 + .42 * rand();
     const zone = biome(x, z);
+    if (overlapsBuildingPoint(x, y + .5, z, r * 1.5 + .75)) continue;
     if (zone === 'valley' && Math.abs(valleyDistance(x, z) - trackRadius) < 3) continue;
     if (zone === 'desert') {
       if (i % 13 === 0) b.add('stone', i % 2 ? 0xbd6643 : 0xf4c07e, x, y, z, r, r * .6, r);

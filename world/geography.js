@@ -1,5 +1,5 @@
 import { cactusCenter, creek, ground, moonSquare, valleyCenter } from './land.js';
-import { amenities, distanceToSegment, generateSettlements, homes } from '../generators/settlement.js';
+import { amenities, distanceToSegment, doorHalf, generateSettlements, homes } from '../generators/settlement.js';
 
 export * from './land.js';
 
@@ -123,6 +123,89 @@ export const skyBridges = settlements.filter(s => s.floating && s.at[2] === skyH
       width: 2.8, arch: .32 };
   });
 
+export const canopyCouncil = {
+  name: 'Canopy Council', at: [0, 32, .5], pitch: .15,
+  buildings: [
+    { id: 'council-dome', name: 'Council Dome', kind: 'dome', x: 0, y: 32, z: -5, width: 10, depth: 9, height: 7.6 }
+  ]
+};
+
+export const treeHouses = Array.from({ length: 14 }, (_, i) => {
+  const a = i * 2.4, y = 3 + i * 1.57, r = 7.5;
+  return {
+    id: `tree-drop-${i + 1}`, name: 'Tree House', kind: 'drop',
+    x: Math.sin(a) * r, y, z: -12 + Math.cos(a) * r,
+    width: 3.4, depth: 3.4, height: 4.5, yaw: a, ribs: 5
+  };
+});
+
+export const allBuildings = [
+  ...[village, market, wilds, windleaf, moonlightVillage, canopyCouncil].flatMap(site => site.buildings),
+  ...treeHouses,
+  ...settlements.flatMap(site => site.buildings)
+];
+
+const buildingZones = allBuildings.map(recipe => {
+  const { x, y, z, width, depth, height, yaw = 0, kind } = recipe;
+  const rx = width / 2, rz = depth / 2, cottage = kind === 'cottage', prism = kind === 'prism', open = kind === 'bower';
+  const half = doorHalf(recipe);
+  const front = cottage ? rz : prism ? rz * Math.sqrt(3) / 2 : rz * Math.cos(Math.asin(half / rx));
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const porch = open ? front : front + half + .55;
+  const radius = Math.max(Math.hypot(rx, rz), Math.hypot(half + .38, porch));
+  function contains2D(px, pz, margin = 0, includePorch = true) {
+    const dx = px - x, dz = pz - z;
+    const u = dx * cos - dz * sin, v = dz * cos + dx * sin;
+    if (includePorch && !open && Math.abs(u) <= half + .38 + margin && v >= front - .2 && v <= porch + margin) {
+      return true;
+    }
+    if (prism) {
+      const fx = rx + margin, fz = front + margin;
+      return Math.abs(v) <= fz && Math.abs(u) / fx + Math.abs(v) / (2 * fz) <= 1;
+    }
+    if (cottage) return Math.abs(u) <= rx + margin && Math.abs(v) <= rz + margin;
+    return (u / (rx + margin)) ** 2 + (v / (rz + margin)) ** 2 <= 1;
+  }
+  return { x, y, z, rx, rz, height, radius, contains2D };
+});
+
+export function overlapsBuildingPoint(px, py, pz, margin = .18, includePorch = true) {
+  for (const b of buildingZones) {
+    if (py < b.y - .08 - margin || py > b.y + b.height + .15 + margin) continue;
+    if (Math.hypot(px - b.x, pz - b.z) > b.radius + margin) continue;
+    if (b.contains2D(px, pz, margin, includePorch)) return true;
+  }
+  return false;
+}
+
+export function overlapsBuilding(box, margin = .15, includePorch = true) {
+  const midX = (box.min.x + box.max.x) / 2, midZ = (box.min.z + box.max.z) / 2;
+  for (const b of buildingZones) {
+    if (box.max.y <= b.y + .04 || box.min.y >= b.y + b.height + .15 + margin) continue;
+    const nx = Math.max(box.min.x, Math.min(b.x, box.max.x));
+    const nz = Math.max(box.min.z, Math.min(b.z, box.max.z));
+    if ((nx - b.x) ** 2 + (nz - b.z) ** 2 > (b.radius + margin) ** 2) continue;
+    if (b.contains2D(nx, nz, margin, includePorch) || b.contains2D(midX, midZ, margin, includePorch)) return true;
+    for (const px of [box.min.x, midX, box.max.x]) {
+      for (const pz of [box.min.z, midZ, box.max.z]) {
+        if (b.contains2D(px, pz, margin, includePorch)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function overlapsBuildingSegment(a, c, radius = .2) {
+  const steps = Math.max(4, Math.ceil(a.distanceTo(c) / .4));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    if (overlapsBuildingPoint(a.x + (c.x - a.x) * t, a.y + (c.y - a.y) * t, a.z + (c.z - a.z) * t, radius + .12)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function nearSettlement(x, z, margin) {
   return settlements.some(({ at, radius, bridge, water }) =>
     Math.hypot(x - at[0], z - at[2]) < radius + margin ||
@@ -142,7 +225,7 @@ export const sites = [
   { name: 'Pet Garden', at: [23, 1.6, 31], pitch: .18 },
   windleaf,
   { name: 'Sun Garden', at: [-18, 27, -21], pitch: .25 },
-  { name: 'Canopy Council', at: [0, 32, .5], pitch: .15 },
+  canopyCouncil,
   { name: 'Amber Orchard', at: [39, 3, 9], pitch: .16 },
   ...settlements.filter(site => !site.floating && site.id !== 'saguaro' && site !== flowerValley),
   { ...settlements.find(site => site.id === 'saguaro'), at: [-302, 6.8, 307], pitch: .39, yaw: .32 },

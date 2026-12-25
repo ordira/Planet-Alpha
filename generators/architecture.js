@@ -1,5 +1,5 @@
-import { Mesh, MeshStandardMaterial, PointLight, Vector3 } from 'three';
-import { biome, skyBridges, tau } from '../world/geography.js';
+import { Box3, Mesh, MeshStandardMaterial, PointLight, Vector3 } from 'three';
+import { biome, overlapsBuilding, overlapsBuildingPoint, skyBridges, tau } from '../world/geography.js';
 import { flower, fern } from './botany.js';
 import { Building } from '../engine/Building.js';
 import { doorway } from '../components/door.js';
@@ -206,7 +206,7 @@ export function deck(b, x, y, z, radius, floating = false, approach, landings = 
   for (let j = 0; j < 24; j++) {
     const a = j * tau / 24, px = x + Math.cos(a) * radius * .91, pz = z + Math.sin(a) * radius * .91;
     if (!links.some(link => distanceToSegment(px, pz, link.start, link.end) < link.width / 2 + radius * .27)) {
-      if (j % 3) {
+      if (j % 3 && !overlapsBuildingPoint(px, y + .4, pz, .75)) {
         fern(b, px, y, pz, .48);
         flower(b, px, y + .28, pz, .32, j % 2 ? 0xff896c : 0xffdb72);
       }
@@ -215,8 +215,9 @@ export function deck(b, x, y, z, radius, floating = false, approach, landings = 
     }
     if (floating && j % 2) {
       const depth = 1.5 + Math.sin(j) ** 2 * 2;
-      b.add('stone', 0x47645c, x + (px - x) * .64, y - depth, z + (pz - z) * .64,
-        radius * .34, depth, radius * .34);
+      const sx = x + (px - x) * .64, sz = z + (pz - z) * .64, sr = radius * .34;
+      const rockBox = new Box3(new Vector3(sx - sr, y - 2 * depth, sz - sr), new Vector3(sx + sr, y, sz + sr));
+      if (!overlapsBuilding(rockBox, .2)) b.add('stone', 0x47645c, sx, y - depth, sz, sr, depth, sr);
     } else if (!floating && j % 6 === 0) {
       const sx = x + (px - x) * .82, sz = z + (pz - z) * .82;
       b.add('bough', timber, sx, y / 2 - .4, sz, .36, y + .5, .36, undefined, 'bark');
@@ -261,7 +262,8 @@ export function bridge(b, { start, end, width = 2.6, arch = .8, spacing = .48 })
       Math.hypot(1, slope) * length / count, [-Math.atan(slope), yaw, 0]);
     for (const side of [-1, 1]) {
       const edge = railOffset * side;
-      if (i % 6 === 0) lantern(b, ...at(t, edge, 0), .79);
+      const lp = at(t, edge, 0);
+      if (i % 6 === 0 && !overlapsBuildingPoint(lp.x, lp.y + .6, lp.z, .5)) lantern(b, ...lp, .79);
       if (i < count) {
         b.beam(at(t, edge, railHeight), at((i + 1) / count, edge, railHeight), railRadius, timber, 'post');
         b.beam(at(t, edge, -.19), at((i + 1) / count, edge, -.19), .1, timber, 'post');

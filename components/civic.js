@@ -1,5 +1,5 @@
 import { fern, flower } from '../generators/botany.js';
-import { bookshelf, chair } from './interior.js';
+import { bookshelf, chair, lighting } from './interior.js';
 
 const wood = 0x804932, brass = 0xeeb66a;
 
@@ -83,6 +83,39 @@ function greenhouse(b, room) {
     fern(b, ...pos(x, 1.1, -1.16), .34);
     b.add('post', 0x408645, ...pos(x, (h + 1.1) / 2, -1.16), .03, h - 1.1, .03);
     flower(b, ...pos(x, h, -1.16), .28, [0xffce56, 0xff7595, 0xc590ff][Math.abs(i)]);
+  }
+}
+
+export function councilDome(b, room) {
+  const { pos, sill, turn, yaw, y, eave } = room;
+  b.add('platform', 0x1d5b5e, ...pos(0, sill + .012, 0), 3.65, .024, 3.45, turn);
+  for (const [rx, rz] of [[1.35, 1.35], [3.45, 3.26]]) {
+    b.add('ring', brass, ...pos(0, sill + .03, 0), rx, rz, .32, [Math.PI / 2, yaw, 0], 'gold');
+  }
+  b.add('post', wood, ...pos(0, .52, 0), .36, .74, .36);
+  b.add('platform', brass, ...pos(0, .93, 0), 1.05, .14, 1.05, undefined, 'gold');
+  b.add('ball', 0x9ef7e8, ...pos(0, 1.12, 0), .22, .16, .22, undefined, 'glow');
+  const table = pos(0, 0, 0);
+  b.shapes.push({ x: table.x, z: table.z, radius: 1.05, extent: 1.05, base: y, top: y + 1.02 });
+
+  const h = Math.min(eave - .48, 2.42);
+  const lamp = pos(0, h, 0);
+  b.add('post', brass, ...pos(0, (eave + h) / 2, 0), .028, eave - h, .028, undefined, 'gold');
+  const bulbs = b.part(b.root, 'ball', 0xffdb82, ...lamp, .22, .3, .22, 'glow');
+  b.add('ring', brass, ...lamp, .26, .26, .34, [Math.PI / 2, 0, 0], 'gold');
+  lighting(b, room, {
+    id: 'pendant', bulbs, switches: [pos(0, sill, 0)], radius: 1.35,
+    on: 'Turn on pendant', off: 'Turn off pendant'
+  });
+
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const x = sx * 1.62, z = sz * 1.62;
+      chair(b, room, {
+        x, z, yaw: Math.atan2(-x, -z), label: 'Join the council',
+        eye: pos(sx * 3.05, 1.92, sz * 3.05), target: pos(0, 1.12, 0)
+      });
+    }
   }
 }
 
