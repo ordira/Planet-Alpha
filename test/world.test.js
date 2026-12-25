@@ -1,0 +1,741 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Box3, Matrix4, Scene, Vector3, PerspectiveCamera } from 'three';
+import { AssetManager } from '../engine/AssetManager.js';
+import { mapMusic, natureMix } from '../engine/AudioManager.js';
+import { ChunkManager } from '../engine/ChunkManager.js';
+import { CollisionManager } from '../engine/CollisionManager.js';
+import { InstanceManager } from '../engine/InstanceManager.js';
+import { InteractionManager } from '../engine/InteractionManager.js';
+import { Movement } from '../engine/Movement.js';
+import { terrain } from '../generators/terrain.js';
+import { bridge, buildSettlement, house } from '../generators/architecture.js';
+import { generateSettlement, generateSettlements, homes } from '../generators/settlement.js';
+import { build as heartwood } from '../regions/heartwood.js';
+import { build as moonlight } from '../regions/moonlight.js';
+import { build as lakes } from '../regions/lakes.js';
+import { build as saguaro } from '../regions/saguaro.js';
+import { build as orchard } from '../regions/orchard.js';
+import { build as forest } from '../regions/wilds.js';
+import { bank, cell, flowerValley, ground, key, moonlightVillage, settlements, SIZE, sites, skyBridges, skyHub, village, market, wilds, windleaf } from '../world/geography.js';
+
+const assets = new AssetManager();
+
+test('map music follows the five regions without restarting between nearby forest stops', () => {
+  const track = site => mapMusic(new Vector3().fromArray(site.at));
+  const zones = [village, moonlightVillage, settlements.find(s => s.id === 'saguaro'), skyHub, flowerValley];
+  assert.equal(new Set(zones.map(track)).size, 5);
+  const song = site => decodeURIComponent(track(site).split('/').at(-1));
+  assert.equal(song(village), 'DragonMaster-Twilight tranquite.mp3');
+  assert.equal(song(moonlightVillage), 'DragonMaster-Sunlight on the Rainbow Waterfall.mp3');
+  assert.equal(song(flowerValley), 'Peach Blossom Valley.mp3');
+  assert.equal(track(wilds), track(village));
+  assert.equal(track(market), track(village));
+  const [x, , z] = flowerValley.at;
+  const edge = { x: x - 50, z };
+  assert.equal(mapMusic(edge, track(flowerValley)), track(flowerValley));
+  assert.equal(mapMusic(edge, track(village)), track(village));
+});
+
+test('the nature mix follows fire, river and elevated falls and releases unloaded emitters', () => {
+  const { movement, chunk } = buildingScene(b => { forest(b); lakes(b); });
+  const hear = (x, y, z) => {
+    movement.position.set(x, y, z);
+    return natureMix(movement, 0, [chunk]);
+  };
+  const nearby = hear(...wilds.at);
+  assert.ok(nearby.fire > 0);
+  assert.equal(hear(-35, 24, 6).fire, 0);
+  assert.ok(hear(4, 1, 16).water > hear(4, 20, 16).water);
+  assert.ok(hear(278, 22, 292).water > 0);
+  chunk.dispose();
+  assert.equal(hear(278, 22, 292).water, 0);
+  assert.equal(hear(...wilds.at).fire, 0);
+});
+
+test('each C2–C5 plaza has one audible fire on its deck, even across chunk boundaries', () => {
+  for (const id of ['moon', 'saguaro', 'sky', 'petal']) {
+    const site = settlements.find(s => s.id === id);
+    const { movement, chunk, collisions } = buildingScene(b => {
+      const [x, , z] = site.at;
+      for (let i = cell(x) - 1; i <= cell(x) + 1; i++) {
+        for (let j = cell(z) - 1; j <= cell(z) + 1; j++) buildSettlement(b, site, key(i, j));
+      }
+    });
+    assert.equal(chunk.sounds.filter(s => s.type === 'fire').length, 1, site.name);
+    const { x, z } = site.campfire, y = site.at[1];
+    assert.ok(collisions.blocked(x, y, z));
+    const p = movement.position.set(x, y, z);
+    const plaza = new Vector3(...site.at);
+    p.lerp(plaza, 2 / p.distanceTo(plaza));
+    assert.ok(!collisions.blocked(...p));
+    assert.ok(natureMix(movement, 0, [chunk]).fire > .9);
+    p.y += 15;
+    assert.equal(natureMix(movement, 0, [chunk]).fire, 0);
+    chunk.dispose();
+    p.y = y;
+    assert.equal(natureMix(movement, 0, [chunk]).fire, 0);
+    assert.ok(!collisions.blocked(x, y, z));
+  }
+});
+
+test('night brings out crickets and a lightway ride replaces the sound of wings', () => {
+  const { movement, chunk } = buildingScene(() => {});
+  movement.travel(wilds);
+  const day = natureMix(movement, 0, []);
+  movement.velocity.y = 4;
+  const rising = natureMix(movement, 1, []);
+  assert.ok(rising.crickets > day.crickets);
+  assert.ok(rising.flight > day.flight);
+  assert.ok(rising.wind > day.wind);
+  assert.equal(rising.lightway, 0);
+  movement.ride = { route: { trunk: true } };
+  const ride = natureMix(movement, 1, []);
+  assert.equal(ride.flight, 0);
+  assert.ok(ride.lightway > 0);
+  chunk.dispose();
+});
+
+function buildingScene(build) {
+  const chunk = new InstanceManager(assets, true);
+  build(chunk);
+  const collisions = new CollisionManager(), actions = new InteractionManager();
+  const world = { collisions, interactions: actions, buildingStates: new Map() };
+  chunk.mount(world);
+  const movement = new Movement(new Scene(), new PerspectiveCamera(), assets, collisions, actions);
+  const sync = () => chunk.updateBuildings(movement.position, world);
+  function advance(frames) {
+    for (let i = 0; i < frames; i++) {
+      sync();
+      movement.update(1 / 60, i / 60);
+      chunk.animate(i / 60, movement.camera.position, movement.position, 1 / 60, collisions);
+    }
+  }
+  return { chunk, collisions, actions, movement, advance, sync };
+}
+
+test('outward doors let a walker enter and leave rotated homes without removing the walls', () => {
+  for (const recipe of [...village.buildings, ...market.buildings, ...wilds.buildings, ...moonlightVillage.buildings]) {
+    const { name, depth, width, yaw = 0 } = recipe;
+    const { chunk, collisions, actions, movement, advance, sync } = buildingScene(b =>
+      house(b, { ...recipe, x: 0, y: 0, z: -10 }));
+    const local = (u, v) => new Vector3(u * Math.cos(yaw) + v * Math.sin(yaw), 0,
+      -10 - u * Math.sin(yaw) + v * Math.cos(yaw));
+    const start = local(0, depth / 2 + 1.5);
+    movement.travel({ at: start.toArray(), pitch: 0, yaw });
+    sync();
+    movement.flying = false;
+    const p = movement.position;
+    const door = actions.nearest(p);
+    assert.equal(door.label, `Open ${name}`);
+    movement.keys.add('KeyW');
+    advance(55);
+    assert.equal(collisions.indoors(p), false, name);
+    actions.activate(p);
+    advance(40);
+    const pivot = chunk.root.getObjectByName(`${name}:door:1`);
+    const panel = pivot.children[0].getWorldPosition(new Vector3()).sub(pivot.position);
+    assert.ok(panel.dot(new Vector3(Math.sin(yaw), 0, Math.cos(yaw))) > .3, name);
+    assert.ok(collisions.blocked(...local(width / 2, 0)), name);
+    assert.ok(collisions.blocked(...local(0, -depth / 2)), name);
+    movement.keys.add('KeyW');
+    advance(72);
+    movement.keys.clear();
+    advance(20);
+    assert.ok(collisions.indoors(p), name);
+    assert.equal(p.y, .16);
+    assert.equal(actions.nearest(p).label, 'Turn off pendant');
+    actions.activate(p);
+    assert.equal(actions.nearest(p).label, 'Turn on pendant');
+    movement.keys.add('KeyS');
+    advance(78);
+    assert.equal(collisions.indoors(p), false, name);
+    chunk.dispose();
+    assert.equal(actions.actions.size, 0);
+  }
+});
+
+test('closing on a player reopens the door; a clear doorway can be closed again', () => {
+  const { chunk, actions, movement, collisions, advance, sync } = buildingScene(heartwood);
+  movement.travel({ at: [-14, 4, 6.3], pitch: 0 });
+  sync();
+  const p = movement.position;
+  actions.activate(p);
+  advance(40);
+  p.z = 4.36;
+  actions.activate(p);
+  advance(70);
+  assert.ok(!collisions.blocked(...p));
+  assert.equal(actions.nearest(p).label, 'Close Dewdrop House');
+  p.z = 3.75;
+  actions.activate(p);
+  advance(40);
+  assert.ok(collisions.blocked(-14, 4, 4.36));
+  assert.equal(actions.nearest(p).label, 'Open Dewdrop House');
+  chunk.dispose();
+});
+
+test('flying above a house releases layers independently and restores the door and lamp', () => {
+  const recipe = village.buildings[0];
+  const { chunk, movement, collisions, actions, sync, advance } = buildingScene(b => house(b, recipe));
+  const p = movement.position;
+  movement.travel(village);
+  sync();
+  assert.equal(actions.nearest(p).label, 'Open Dewdrop House');
+  actions.activate(p);
+  advance(40);
+  p.set(recipe.x, recipe.y + .16, recipe.z);
+  actions.activate(p);
+  assert.equal(actions.nearest(p).label, 'Turn on pendant');
+  const interior = chunk.root.getObjectByName('dew-house:interior');
+  let released = false;
+  interior.children.find(child => child.isInstancedMesh).addEventListener('dispose', () => { released = true; });
+  const flyAbove = distance => {
+    p.y = recipe.y + recipe.height + distance;
+    sync();
+  };
+  flyAbove(12);
+  assert.equal(released, false);
+  flyAbove(14);
+  assert.equal(released, true);
+  assert.equal(interior.parent, null);
+  assert.equal(actions.actions.size, 1);
+  assert.ok(collisions.blocked(-14, 4, -.5));
+  flyAbove(35);
+  assert.equal(collisions.cells.size, 0);
+  assert.equal(actions.actions.size, 0);
+  const outline = chunk.root.getObjectByName('dew-house:outline');
+  assert.ok(outline.children.length > 0);
+  flyAbove(31);
+  assert.equal(outline.parent, chunk.root);
+  flyAbove(29);
+  assert.equal(outline.parent, null);
+  assert.equal(actions.actions.size, 1);
+  assert.ok(!collisions.blocked(-14, 4, 4.35));
+  flyAbove(11);
+  assert.equal(actions.actions.size, 1);
+  p.y = recipe.y + .16;
+  sync();
+  assert.equal(actions.nearest(p).label, 'Turn on pendant');
+  assert.deepEqual([...actions.actions].map(a => a.label).sort(),
+    ['Close Dewdrop House', 'Open book on shelf', 'Sit on window seat', 'Turn on pendant']);
+  chunk.dispose();
+  assert.equal(collisions.cells.size, 0);
+  assert.equal(actions.actions.size, 0);
+});
+
+test('seeded lots keep their identities across layouts and reject occupied or unsafe space', () => {
+  const options = {
+    id: 'sample', name: 'Sample', center: [-36, 8, 32], radius: 11, seed: 18, layout: 'scatter',
+    housing: [{ group: 'drop', recipe: homes.dew, count: 3 }]
+  };
+  const scatter = generateSettlement(options);
+  assert.deepEqual(scatter, generateSettlement(options));
+  assert.notDeepEqual(scatter.buildings, generateSettlement({ ...options, seed: 19 }).buildings);
+  const cluster = generateSettlement({ ...options, layout: 'cluster' });
+  const ids = s => s.buildings.map(b => b.id).sort();
+  assert.deepEqual(ids(scatter), ids(cluster));
+  assert.equal(new Set(ids(scatter)).size, 7);
+  assert.throws(() => generateSettlements([options, options]), /Duplicate settlement/);
+  assert.throws(() => generateSettlements([options], scatter.buildings), /reserved landmark/);
+  assert.throws(() => generateSettlement({ ...options, center: [0, 8, -10], radius: 3 }), /water/);
+  assert.throws(() => generateSettlement({ ...options, center: [-36, 8, 18], radius: 4 }), /road/);
+  assert.throws(() => generateSettlement({ ...options, center: [-36, 1, 32] }), /terrain/);
+  assert.throws(() => generateSettlement({ ...options, water: 'missing-basin' }), /unknown waterway/);
+  assert.throws(() => generateSettlement({ ...options, campfire: [0, 0] }), /unsafe campfire/);
+  const lot = scatter.buildings[0];
+  const path = [(lot.x - options.center[0]) / 2, (lot.z - options.center[2]) / 2];
+  assert.throws(() => generateSettlement({ ...options, campfire: path }), /unsafe campfire/);
+  const small = generateSettlement({ ...options, radius: 5 });
+  assert.equal(small.buildings.length, 0);
+  assert.equal(small.unplaced.length, 7);
+  assert.ok(small.unplaced.every(lot => lot.reason && Number.isFinite(lot.x + lot.z)));
+});
+
+test('a square straddling a cell boundary builds each house and its supporting terrace only once', () => {
+  const site = generateSettlement({
+    id: 'edge', name: 'Edge', center: [-60, 19, 36], radius: 12, seed: 8, layout: 'scatter',
+    housing: [{ group: 'drop', recipe: homes.dew, count: 3 }]
+  });
+  const chunks = ['-1,1', '-2,1'].map(key => {
+    const chunk = new InstanceManager(assets, true);
+    buildSettlement(chunk, site, key);
+    assert.ok(chunk.buildings.length);
+    return chunk;
+  });
+  const ids = chunks.flatMap(chunk => chunk.buildings.map(b => b.room.id));
+  assert.deepEqual(ids.sort(), site.buildings.map(b => b.id).sort());
+  assert.equal(chunks.flatMap(c => c.shapes).filter(s => s.surface).length, 1);
+  for (const chunk of chunks) chunk.dispose();
+});
+
+test('generated squares and islands have walkable plazas and clear outward swing at every entrance', () => {
+  for (const site of settlements) {
+    assert.deepEqual(site.unplaced, []);
+    if (!site.floating) {
+      assert.deepEqual(site.buildings.filter(b => b.role !== 'home').map(b => b.role).sort(),
+        ['greenhouse', 'hall', 'library', 'market']);
+      assert.equal(site.buildings.filter(b => b.role === 'home').length, ['saguaro', 'petal'].includes(site.id) ? 4 : 3);
+    }
+    const { movement, chunk, advance, actions, collisions, sync } = buildingScene(b => {
+      if (site.id === 'dew') heartwood(b);
+      if (site.id === 'moon') moonlight(b);
+      if (site.id === 'saguaro') saguaro(b);
+      for (const id of new Set([site.chunk, ...site.buildings.map(plot => plot.chunk)])) buildSettlement(b, site, id);
+    });
+    movement.travel(site);
+    sync();
+    const p = movement.position;
+    function walk(from, to) {
+      const steps = Math.ceil(from.distanceTo(to) * 20);
+      let feet = from.y;
+      for (let i = 0; i <= steps; i++) {
+        p.lerpVectors(from, to, i / steps);
+        p.y = collisions.floor(p.x, p.z, feet);
+        assert.ok(Math.abs(p.y - feet) < .42, `step at ${p.toArray()}`);
+        assert.ok(!collisions.blocked(...p), `blocked at ${p.toArray()}`);
+        feet = p.y;
+      }
+    }
+    const plaza = new Vector3(...site.at);
+    if (site.bridge) {
+      const start = new Vector3(...site.bridge.start);
+      if (site.id === 'dew' || site.id === 'moon') {
+        const [x, , z] = (site.id === 'dew' ? village : moonlightVillage).at;
+        walk(new Vector3(x, collisions.floor(x, z, start.y), z), start);
+      }
+      walk(start, plaza);
+      walk(plaza, start);
+    }
+    for (const recipe of site.buildings) {
+      const { room } = chunk.buildings.find(b => b.room.id === recipe.id);
+      const outside = room.pos(0, 0, room.front + room.half + .65);
+      walk(plaza, outside);
+      if (room.kind === 'bower') {
+        assert.equal(room.role, 'market');
+        walk(outside, room.pos(0, room.sill, 0));
+        assert.equal(actions.nearest(p).label, 'Turn off pendant');
+        continue;
+      }
+      if (room.kind === 'prism') {
+        assert.ok(!room.inside(room.pos(.8 * room.rx, .16, .6 * room.front)));
+        assert.ok(collisions.blocked(...room.pos(.75 * room.rx, .16, -.5 * room.front)));
+      }
+      assert.equal(actions.nearest(p).label, `Open ${recipe.name}`);
+      actions.activate(p);
+      advance(40);
+      const threshold = room.pos(0, room.sill, room.front - .55);
+      walk(outside, threshold);
+      assert.ok(room.inside(p));
+      if (room.role === 'library' || room.role === 'hall') {
+        const spot = room.role === 'library' ? room.pos(-.87, room.sill, -.3) : room.pos(1.5, room.sill, .65);
+        assert.ok(!collisions.blocked(...spot));
+        assert.equal(actions.nearest(spot).label, room.role === 'library' ? 'Open book on shelf' : 'Join the council');
+      }
+      walk(threshold, plaza);
+    }
+    chunk.dispose();
+    assert.equal(actions.actions.size, 0);
+  }
+});
+
+test('Sky Lakes keeps public buildings on connected large islands and homes on separate small islands', () => {
+  const floating = settlements.filter(s => s.floating);
+  const homes = floating.filter(s => s.buildings.some(b => b.role === 'home'));
+  assert.deepEqual(homes.map(s => s.buildings.length).sort(), [3, 4, 5]);
+  assert.ok(homes.every(s => s.radius < skyHub.radius && s.buildings.every(b => b.role === 'home')));
+  const civic = floating.filter(s => !homes.includes(s));
+  assert.equal(civic.length, 3);
+  assert.deepEqual(civic.flatMap(s => s.buildings.map(b => b.role)).sort(), ['greenhouse', 'hall', 'library', 'market']);
+  const { chunk, movement, collisions, sync } = buildingScene(b => {
+    lakes(b);
+    for (const site of floating) buildSettlement(b, site, site.chunk);
+  });
+  movement.travel(skyHub);
+  sync();
+  assert.equal(skyBridges.length, 2);
+  for (const { start, end } of skyBridges) {
+    let feet = start[1];
+    for (let i = 0; i <= 240; i++) {
+      const t = 1 - Math.abs(120 - i) / 120;
+      const x = start[0] + (end[0] - start[0]) * t, z = start[2];
+      const y = collisions.floor(x, z, feet);
+      assert.ok(Math.abs(y - feet) < .42 && !collisions.blocked(x, y, z));
+      feet = y;
+    }
+  }
+  chunk.dispose();
+});
+
+test('residential shelves, lamps and seats work independently and restore only their own room state', async t => {
+  globalThis.requestAnimationFrame = setImmediate;
+  t.after(() => { delete globalThis.requestAnimationFrame; });
+  const actions = new InteractionManager(), collisions = new CollisionManager();
+  const chunks = new ChunkManager(new Scene(), assets, collisions, actions);
+  for (const site of settlements.filter(s => s.buildings.some(b => b.role === 'home'))) {
+    const plaza = new Vector3(...site.at);
+    await chunks.follow(plaza);
+    const rooms = () => [...chunks.loaded.values()].flatMap(c => c.buildings.map(b => b.room))
+      .filter(r => site.buildings.some(plot => plot.id === r.id));
+    assert.equal(rooms().length, site.buildings.length);
+    const [room, neighbour] = rooms().filter(r => r.role === 'home');
+    const shelf = r => r.pos(-r.rx * .47, r.sill, -r.rz * .2);
+    const chair = room.pos(room.rx * .47, room.sill, -room.rz * .2);
+    const lamp = room.pos(0, room.sill, -room.rz * .2);
+    for (const p of [chair, lamp, shelf(room)]) assert.ok(!collisions.blocked(...p));
+    assert.equal(actions.nearest(shelf(room)).label, 'Open book on shelf');
+    actions.activate(shelf(room));
+    assert.equal(actions.nearest(shelf(neighbour)).label, 'Open book on shelf');
+    assert.equal(actions.nearest(lamp).label, 'Turn off pendant');
+    actions.activate(lamp);
+    actions.activate(chair);
+    assert.ok(room.inside(actions.focused.seat));
+    actions.activate(chair);
+    assert.equal(actions.focused, null);
+    const door = room.pos(0, 0, room.front + 1.5);
+    actions.activate(door);
+    await chunks.follow(new Vector3(110, 20, 110));
+    assert.equal(rooms().length, 0);
+    await chunks.follow(plaza);
+    assert.equal(actions.nearest(door).label, `Close ${room.name}`);
+    assert.equal(actions.nearest(lamp).label, 'Turn on pendant');
+    assert.equal(actions.nearest(shelf(room)).label, 'Return book to shelf');
+    assert.equal(actions.nearest(shelf(neighbour)).label, 'Open book on shelf');
+  }
+});
+
+test('the hall has independent lighting, a pausable orrery and a releasable stargazing seat', () => {
+  const { chunk, movement, actions, advance, sync } = buildingScene(orchard);
+  movement.travel(windleaf);
+  sync();
+  movement.flying = false;
+  const p = movement.position;
+  actions.activate(p);
+  advance(36);
+  movement.keys.add('KeyW');
+  advance(110);
+  movement.keys.clear();
+  advance(20);
+  assert.equal(actions.nearest(p).label, 'Pause orrery');
+  actions.activate(p);
+  const system = chunk.root.getObjectByName('orrery');
+  const stopped = system.rotation.y;
+  advance(10);
+  assert.equal(system.rotation.y, stopped);
+  actions.activate(p);
+  advance(10);
+  assert.ok(system.rotation.y > stopped);
+  p.set(26, 15.16, -13);
+  const lamp = chunk.root.getObjectByProperty('isPointLight', true);
+  actions.activate(p);
+  assert.equal(lamp.intensity, 0);
+  actions.activate(p);
+  assert.ok(lamp.intensity > 0);
+  p.set(26.45, 15.16, -16.7);
+  const standing = p.clone();
+  actions.activate(p);
+  movement.keys.add('KeyW');
+  advance(12);
+  assert.deepEqual(p, standing);
+  assert.equal(actions.focused.returnLabel, 'Stand up');
+  assert.ok(movement.avatar.root.visible);
+  const { camera } = movement;
+  const initial = camera.getWorldDirection(new Vector3());
+  const { eye, target } = actions.focused;
+  assert.ok(initial.distanceTo(target.clone().sub(eye).normalize()) < 1e-6);
+  const pose = movement.avatar.root.position.clone();
+  const { yaw, pitch, zoom } = movement;
+  movement.dragView(230, -150);
+  movement.zoomView(-2);
+  advance(10);
+  const turned = camera.getWorldDirection(new Vector3());
+  assert.ok(turned.y > initial.y && turned.dot(initial) < .8);
+  assert.ok(camera.zoom > 1);
+  assert.deepEqual(camera.position, eye);
+  assert.deepEqual(movement.avatar.root.position, pose);
+  assert.deepEqual(p, standing);
+  movement.focusHero();
+  advance(1);
+  assert.ok(actions.focused.seat);
+  assert.ok(movement.avatar.root.visible);
+  assert.deepEqual(movement.avatar.root.position, pose);
+  assert.equal(camera.zoom, 1);
+  assert.ok(camera.getWorldDirection(new Vector3()).dot(movement.avatar.root.getWorldDirection(new Vector3())) > .98);
+  actions.activate(p);
+  advance(10);
+  assert.equal(camera.zoom, 1);
+  assert.deepEqual([movement.yaw, movement.pitch, movement.zoom], [yaw, pitch, zoom]);
+  assert.ok(p.z < standing.z);
+  movement.travel(village);
+  sync();
+  assert.ok(!system.parent && !lamp.parent);
+  assert.equal(actions.actions.size, 0);
+  chunk.dispose();
+});
+
+test('terrain edges match even when the adjacent chunk has half the resolution', () => {
+  const a = new InstanceManager(assets, true), b = new InstanceManager(assets, false);
+  terrain(a, -SIZE, 0);
+  terrain(b, 0, 0);
+  const fine = a.root.children[0].geometry.attributes.position;
+  const coarse = b.root.children[0].geometry.attributes.position;
+  for (let j = 0; j < SIZE; j++) {
+    const start = j * (SIZE + 1);
+    const end = start + SIZE + 1;
+    const i = j * 2 * (2 * SIZE + 1) + 2 * SIZE;
+    assert.equal(fine.getY(i), coarse.getY(start));
+    const midpoint = (coarse.getY(start) + coarse.getY(end)) / 2;
+    assert.ok(Math.abs(fine.getY(i + 2 * SIZE + 1) - midpoint) < .00001);
+  }
+});
+
+test('both guardrails follow an arched incline without closing the path above or below', () => {
+  const { collisions, chunk } = buildingScene(b =>
+    bridge(b, { start: [0, 8, 0], end: [12, 14, 0], arch: 2, width: 4 }));
+  for (let i = 0; i <= 60; i++) {
+    const x = i / 5, y = collisions.floor(x, 0, 16);
+    assert.ok(!collisions.blocked(x, y, 0));
+    for (const z of [-1.7, 1.7]) {
+      assert.ok(collisions.blocked(x, y, z));
+      assert.ok(!collisions.blocked(x, y - 2, z));
+      assert.ok(!collisions.blocked(x, y + 1, z));
+    }
+  }
+  chunk.dispose();
+  assert.ok(!collisions.blocked(6, 13, 1.7));
+});
+
+test('the Starlight Hall bridge and its landings stay clear of branches and foliage', () => {
+  const { chunk, movement, sync } = buildingScene(b => {
+    heartwood(b);
+    orchard(b);
+  });
+  movement.travel(windleaf);
+  sync();
+  const { start, end, width, arch } = windleaf.bridge;
+  const lower = new Vector3(...start), upper = new Vector3(...end);
+  const clearance = [];
+  for (let i = 0; i <= 40; i++) {
+    const t = i / 40;
+    const center = lower.clone().lerp(upper, t);
+    center.y += arch * Math.sin(Math.PI * t) + 2;
+    clearance.push(new Box3().setFromCenterAndSize(center, new Vector3(width + .5, 4, width + .5)));
+  }
+  const matrix = new Matrix4(), bounds = new Box3();
+  chunk.root.traverse(mesh => {
+    if (!mesh.isInstancedMesh) return;
+    const { wind, foliage, bark } = assets.materials;
+    if (![wind, foliage, bark].includes(mesh.material) && mesh.geometry !== assets.shapes.crown) return;
+    mesh.geometry.computeBoundingBox();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix);
+      assert.ok(!clearance.some(box => box.intersectsBox(bounds)), `${mesh.name} overhangs the bridge`);
+    }
+  });
+  chunk.dispose();
+});
+
+test('sprinting downhill and steering into either Starlight Hall railing stays on the bridge', () => {
+  const { movement, chunk } = buildingScene(orchard);
+  const { start, end } = windleaf.bridge;
+  const yaw = Math.atan2(end[0] - start[0], end[2] - start[2]), dx = Math.sin(yaw), dz = Math.cos(yaw);
+  for (const side of [-1, 1]) {
+    movement.travel({ at: [end[0] + dx * .5 + dz * .6 * side, end[1], end[2] + dz * .5 - dx * .6 * side], yaw, pitch: 0 });
+    movement.flying = false;
+    movement.keys = new Set(['KeyW', 'ShiftLeft']);
+    for (let i = 0; i < 50; i++) {
+      if (i === 14) movement.keys.add(side > 0 ? 'KeyD' : 'KeyA');
+      movement.move(.02);
+      const { x, z } = movement.position;
+      assert.ok(Math.abs((x - start[0]) * dz - (z - start[2]) * dx) < 1);
+    }
+    assert.ok(movement.position.y < 14, 'the upper landing must not block the descent');
+  }
+  chunk.dispose();
+});
+
+test('market ramp can be walked both ways without hitting pilings or stepping off a ledge', () => {
+  const chunk = new InstanceManager(assets, true);
+  heartwood(chunk);
+  const collisions = new CollisionManager();
+  collisions.register(chunk.shapes);
+  let feet = 7;
+  for (let i = 0; i <= 200; i++) {
+    const t = 1 - Math.abs(100 - i) / 100, x = 15 + 3 * t, z = 10.6 + 8.4 * t;
+    const y = collisions.floor(x, z, feet);
+    assert.ok(Math.abs(y - feet) < .4);
+    assert.ok(!collisions.blocked(x, y, z));
+    feet = y;
+  }
+  assert.equal(feet, 7);
+  const yaw = Math.atan2(3, 8.4);
+  for (let d = 0; d <= .4; d += .02) {
+    const x = 15 - .81 * Math.cos(yaw) - d * Math.sin(yaw);
+    const z = 10.6 + .81 * Math.sin(yaw) - d * Math.cos(yaw);
+    assert.equal(collisions.floor(x, z, 7), 7, 'gap at the outer corner of the market landing');
+  }
+  assert.ok(collisions.floor(15, 7, 0) < 2, 'underpass should not snap onto the market deck');
+});
+
+test('changing direction mid-stream evicts obsolete actions, obstacles and geometry', async t => {
+  globalThis.requestAnimationFrame = setImmediate;
+  t.after(() => { delete globalThis.requestAnimationFrame; });
+  const scene = new Scene(), collisions = new CollisionManager(), actions = new InteractionManager();
+  const chunks = new ChunkManager(scene, assets, collisions, actions);
+  const entry = new Vector3(...village.at);
+  await chunks.follow(entry);
+  actions.activate(entry);
+  assert.equal(actions.nearest(entry).label, 'Close Dewdrop House');
+  const start = new Vector3(...sites[0].at);
+  await chunks.follow(start);
+  assert.ok(collisions.blocked(-14, 4, -.5));
+  actions.activate(start);
+  assert.ok(actions.focused);
+  const initial = chunks.loaded.get('0,1');
+  let released = false;
+  initial.root.children[0].geometry.addEventListener('dispose', () => { released = true; });
+  await Promise.all([chunks.follow({ x: 21, z: 21 }), chunks.follow({ x: -115, z: -115 })]);
+  assert.ok(released);
+  assert.equal(actions.focused, null);
+  assert.equal(actions.actions.size, 0);
+  assert.equal(collisions.blocked(-14, 4, -.5), false);
+  assert.equal(scene.children.length, 25);
+  assert.equal([...chunks.loaded.values()].filter(chunk => chunk.detailed).length, 9);
+  await chunks.follow(start);
+  assert.ok(actions.nearest(start));
+  assert.ok(collisions.blocked(-14, 4, -.5));
+  await chunks.follow(entry);
+  assert.equal(actions.nearest(entry).label, 'Close Dewdrop House');
+  assert.ok(!collisions.blocked(-14, 4, 4.35));
+  assert.equal(actions.nearest(new Vector3(-16.25, 4, 7.2)).label, 'Open Pearl Dome');
+});
+
+test('settlement streams cross chunk seams with water, one waterfall per source and walkable bridges', async t => {
+  globalThis.requestAnimationFrame = setImmediate;
+  t.after(() => { delete globalThis.requestAnimationFrame; });
+  const collisions = new CollisionManager();
+  const chunks = new ChunkManager(new Scene(), assets, collisions, new InteractionManager());
+  for (const id of ['moon', 'petal']) {
+    const { at, water } = settlements.find(site => site.id === id);
+    await chunks.follow(new Vector3(...(id === 'moon' ? moonlightVillage.at : at)));
+    assert.ok(water.streams.length > 1 && water.falls.length >= 2 && water.bridges.length >= 2);
+    for (const { points } of water.streams) {
+      for (let i = 1; i < points.length; i++) {
+        const [ax, az] = points[i - 1], [bx, bz] = points[i];
+        for (let step = 0; step <= 12; step++) {
+          const x = ax + (bx - ax) * step / 12, z = az + (bz - az) * step / 12;
+          assert.ok(bank(x, z) < 0 && ground(x, z) < 0, `dry stream at ${x}, ${z}`);
+          const chunk = chunks.loaded.get(key(cell(x), cell(z)));
+          assert.equal(chunk.root.children.filter(m => m.name === 'river-surface').length, 1);
+        }
+      }
+    }
+    for (const { x, z, run, height, chunk } of water.falls) {
+      assert.ok(ground(x, z + run) < 0);
+      const owner = chunks.loaded.get(chunk);
+      const lip = new Vector3(x, 0, z);
+      assert.equal(owner.root.children.filter(m => m.name === 'waterfall' && m.position.equals(lip)).length, 1);
+      assert.ok(owner.sounds.some(s => s.type === 'water' && s.distance(new Vector3(x, height, z)) < .01));
+    }
+    for (const { start, end, toPlaza } of water.bridges) {
+      let feet = start[1], overWater = false;
+      const a = new Vector3(...start), target = new Vector3(...(toPlaza ? at : end));
+      for (let i = 0; i <= 400; i++) {
+        const p = a.clone().lerp(target, 1 - Math.abs(i - 200) / 200);
+        p.y = collisions.floor(p.x, p.z, feet);
+        assert.ok(!collisions.blocked(...p) && Math.abs(feet - p.y) < .42, `blocked crossing at ${p.toArray()}`);
+        if (bank(p.x, p.z) < 0) {
+          assert.ok(p.y > 0, `missing bridge at ${p.toArray()}`);
+          overWater = true;
+        }
+        feet = p.y;
+      }
+      assert.ok(overWater);
+    }
+  }
+  for (const chunk of chunks.loaded.values()) chunk.dispose();
+  assert.equal(collisions.cells.size, 0);
+});
+
+test('Mushroom Village bridges are walkable both ways and its Mother Mooncap and spring seat work', () => {
+  const { chunk, collisions, actions, movement, advance, sync } = buildingScene(moonlight);
+  movement.travel(moonlightVillage);
+  sync();
+  for (const { start, end } of moonlightVillage.bridges) {
+    let feet = start[1];
+    for (let i = 0; i <= 160; i++) {
+      const t = 1 - Math.abs(80 - i) / 80;
+      const x = start[0] + (end[0] - start[0]) * t, z = start[2] + (end[2] - start[2]) * t;
+      const y = collisions.floor(x, z, feet);
+      assert.ok(Math.abs(y - feet) < .42);
+      assert.ok(!collisions.blocked(x, y, z));
+      feet = y;
+    }
+  }
+
+  const p = movement.position;
+  movement.flying = false;
+  p.set(-84.2, ground(-84.2, -69.5), -69.5);
+  sync();
+  assert.equal(actions.nearest(p).label, 'Calm mooncap spores');
+  const spores = chunk.root.getObjectByName('mooncap-spores');
+  assert.ok(spores.visible);
+  actions.activate(p);
+  assert.equal(spores.visible, false);
+  assert.equal(actions.nearest(p).label, 'Awaken mooncap spores');
+  movement.travel(village);
+  sync();
+  assert.equal(spores.parent, null);
+  p.set(-84.2, ground(-84.2, -69.5), -69.5);
+  sync();
+  assert.equal(actions.nearest(p).label, 'Awaken mooncap spores');
+  actions.activate(p);
+  const restored = chunk.root.getObjectByName('mooncap-spores');
+  const spin = restored.rotation.y;
+  advance(10);
+  assert.ok(restored.rotation.y > spin);
+
+  p.set(-74.6, ground(-74.6, -66.8), -66.8);
+  const standing = p.clone();
+  assert.equal(actions.nearest(p).label, 'Sit by Moonlit Spring');
+  actions.activate(p);
+  movement.keys.add('KeyW');
+  advance(10);
+  assert.deepEqual(p, standing);
+  assert.equal(actions.focused.returnLabel, 'Stand up');
+  actions.activate(p);
+  movement.keys.clear();
+  chunk.dispose();
+});
+
+test('Q raises the explorer and E lowers it only in flight', () => {
+  const movement = new Movement(new Scene(), new PerspectiveCamera(), assets, new CollisionManager(), new InteractionManager());
+  for (const key of ['KeyQ', 'KeyE']) {
+    movement.travel({ at: [0, 20, 0], pitch: 0 });
+    movement.keys = new Set([key]);
+    movement.move(.05);
+    assert.ok(key === 'KeyQ' ? movement.position.y > 20 : movement.position.y < 20);
+    movement.flying = false;
+    movement.position.y = 0;
+    movement.move(.05);
+    assert.equal(movement.position.y, 0);
+  }
+});
+
+test('camera-relative diagonal running is normalized and inspection freezes movement', () => {
+  const interactions = new InteractionManager();
+  const movement = new Movement(new Scene(), new PerspectiveCamera(), assets, new CollisionManager(), interactions);
+  movement.travel({ at: [0, 20, 0], yaw: Math.PI / 2, pitch: 0 });
+  movement.keys = new Set(['KeyW', 'KeyD', 'ShiftLeft']);
+  for (let i = 0; i < 120; i++) movement.update(1 / 60, i / 60);
+  assert.ok(Math.abs(movement.velocity.length() - 6) < .001);
+  assert.ok(movement.position.x < 0 && movement.position.z < 0);
+  const position = movement.position.clone();
+  const eye = new Vector3(0, 24, 5);
+  interactions.register([{ position, radius: 2, eye, target: new Vector3() }]);
+  interactions.activate(position);
+  movement.update(.05, 2);
+  assert.deepEqual(movement.position, position);
+  assert.deepEqual(movement.camera.position, eye);
+});

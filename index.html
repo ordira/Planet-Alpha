@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#143f38">
+  <title>Planet Alpha</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <canvas id="world" tabindex="0" aria-label="Planet Alpha forest explorer"></canvas>
+  <div id="map-panel">
+    <button id="minimap" class="glass" aria-expanded="false" aria-label="Enlarge map"
+      title="Drag to move · Click to enlarge">
+      <canvas id="map-land" width="1728" height="1152" aria-hidden="true"></canvas>
+      <canvas id="map-transit" width="1728" height="1152" aria-hidden="true" hidden></canvas>
+      <span id="map-north">N</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><title>Restore map · Esc</title><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
+      <span id="map-player" aria-hidden="true"></span>
+      <span id="map-coordinates" hidden></span>
+    </button>
+    <button id="map-toggle" aria-pressed="false" aria-controls="map-transit"
+      title="Show or hide lightways and stations" aria-label="Lightways and stations">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="17" r="3"/><circle cx="19" cy="7" r="3"/><path d="M8 17h7a2.5 2.5 0 0 0 0-5H9a2.5 2.5 0 0 1 0-5h7"/></svg>
+      Lightways
+    </button>
+    <div id="map-legend" hidden></div>
+    <button id="map-zoom" title="Switch between the full world and your surroundings">Local</button>
+  </div>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 48 48"><circle cx="24" cy="25" r="15"/><ellipse cx="24" cy="25" rx="24" ry="6" transform="rotate(-35 24 25)"/><path d="M10 6v8m-4-4h8M37 34v8m-4-4h8"/></svg>
+      <h1>Planet Alpha</h1>
+    </div>
+    <div class="row">
+      <div class="glass row" id="light" aria-label="Lighting">
+        <button data-mode="day" aria-label="Day" title="Day" aria-pressed="true">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        </button>
+        <button data-mode="dusk" aria-label="Dusk" title="Dusk" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M2 16h20m-17 4h14M6 16a6 6 0 0112 0M12 4v2M3 8l2 2m16-2-2 2"/></svg>
+        </button>
+        <button data-mode="night" aria-label="Night" title="Night" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M20.5 14A9 9 0 0110 3.5 9 9 0 1020.5 14ZM17 3v5m-2.5-2.5h5"/></svg>
+        </button>
+      </div>
+      <button class="glass round" id="settings" aria-label="Settings and controls" title="Settings and controls">
+        <svg viewBox="0 0 24 24"><path d="M3 8h4m4 0h10M3 16h10m4 0h4"/><circle cx="9" cy="8" r="2.3"/><circle cx="15" cy="16" r="2.3"/></svg>
+      </button>
+    </div>
+  </header>
+  <div class="touch" id="stick"><span></span></div>
+  <div class="touch" id="vertical">
+    <button data-key="KeyQ" aria-label="Ascend">↑</button>
+    <button data-key="KeyE" aria-label="Descend">↓</button>
+  </div>
+  <div id="actions">
+    <button class="glass" id="action" hidden></button>
+    <button class="glass" id="board" hidden></button>
+    <div class="glass" id="riding" hidden>
+      <span id="trip"></span>
+      <button id="stop">Stop next · F</button>
+    </div>
+  </div>
+  <footer>
+    <div class="locations">
+      <nav id="places" hidden aria-label="Travel destinations"></nav>
+      <button class="glass" id="travel" aria-expanded="false" aria-controls="places" title="Travel">
+        <svg viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1116 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>
+        <span id="place">First Bloom</span>
+        <svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>
+      </button>
+    </div>
+    <div id="tips"><kbd>WASD</kbd> <div id="move-hint">Move</div> <span></span> Drag to look <span></span> Scroll to zoom</div>
+    <button class="glass" id="motion" title="Toggle flight (Space)">
+      <svg viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2-8-8-2Zm8 2L21 3"/></svg>
+      <span>Flying</span><kbd>Space</kbd>
+    </button>
+  </footer>
+  <dialog id="station" aria-labelledby="station-name">
+    <form method="dialog"><h2 id="station-name"></h2><button aria-label="Close">×</button></form>
+    <p id="station-info"></p>
+    <div id="departures"></div>
+  </dialog>
+  <dialog id="options">
+    <form method="dialog"><h2>Explore Alpha</h2><button aria-label="Close">×</button></form>
+    <label>Graphics
+      <select id="quality">
+        <option value="low">Low · Direct</option>
+        <option value="medium" selected>Medium · Bloom</option>
+        <option value="high">High · Bloom &amp; shadows</option>
+      </select>
+    </label>
+    <div id="audio">
+      <div class="channel">
+        <label><input type="checkbox" id="music" checked>Map music</label>
+        <input type="range" id="music-volume" aria-label="Map music volume" value="30">
+        <output for="music-volume">30%</output>
+      </div>
+      <div class="channel">
+        <label><input type="checkbox" id="nature" checked>Nature &amp; motion</label>
+        <input type="range" id="nature-volume" aria-label="Nature and motion volume" value="70">
+        <output for="nature-volume">70%</output>
+      </div>
+      <p id="audio-error" role="alert" hidden></p>
+    </div>
+    <dl>
+      <dt>WASD / Arrows</dt><dd>Move</dd>
+      <dt>Shift</dt><dd>Run</dd>
+      <dt>Drag / Scroll</dt><dd>Orbit / Zoom</dd>
+      <dt>C</dt><dd>Focus hero · face forward</dd>
+      <dt>Space</dt><dd>Fly / Walk</dd>
+      <dt>Q / E</dt><dd>Rise / Descend</dd>
+      <dt>F</dt><dd>Doors / Interact / Return</dd>
+    </dl>
+    <p>Press F by a door, then walk through. In Starlight Hall, approach the orrery, lamps or seats and press F. While seated, drag to look around, scroll or pinch to zoom, and press F or Esc to stand up.</p>
+    <p>Drag the small map to move it or click to enlarge it. On the enlarged map, click for X/Z coordinates, drag to pan and scroll to zoom at the pointer. Use the top-right icon or Esc to restore it. The red dot marks your position.</p>
+    <p>Toggle Lightways on the map. Switch between World and Local and tap a station for details. Purple C tubes connect hubs directly; yellow L lines link major landmarks; blue and green V loops serve villages.</p>
+    <p>At C5 Flower Fairy Valley, walk south to the Flower Market canopy. Press F to board the crystal flower cart for one garden or the full loop. F stops at the next garden.</p>
+    <p>Near a glowing ring, click it or use Lightway to pick a destination. F requests the next stop while riding; Space releases you into flight.</p>
+    <p>Choose a destination in the lower left. On touch screens, use the thumbstick to move and pinch to zoom.</p>
+  </dialog>
+  <div id="loading" role="status">Growing the forest…</div>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>
