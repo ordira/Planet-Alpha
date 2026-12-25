@@ -27,12 +27,13 @@ export function natureMix(movement, night, chunks) {
   const flight = flying && !ride && !interactions.focused ? .16 + .84 * speed : 0;
   const lightway = ride && !ride.route.cart ? (ride.route.trunk ? 1 : .75) : 0;
   const shore = Math.hypot(Math.max(0, bank(x, z)), y);
-  const day = 1 - MathUtils.smoothstep(night, .04, .34);
+  const day = 1 - MathUtils.smoothstep(night, .15, .85);
+  const evening = MathUtils.smoothstep(night, .05, .68);
   const lush = 1 - MathUtils.smoothstep(desert(x, z), .15, .5);
   const mix = {
     wind: outside * (.24 + .44 * altitude + .31 * flight + .45 * lightway),
     birds: outside * day * lush * (1 - .4 * MathUtils.smoothstep(y, 34, FLIGHT_CEILING)) * (1 - .4 * lightway),
-    crickets: outside * (.1 + .9 * night) * (1 - altitude) * (1 - .8 * desert(x, z)),
+    crickets: outside * evening * (1 - altitude) * (1 - .8 * desert(x, z)),
     water: .8 * (1 - MathUtils.smoothstep(shore, 1, 11)),
     fire: 0, flight, lightway
   };

@@ -87,6 +87,7 @@ test('night brings out crickets and a lightway ride replaces the sound of wings'
   const day = natureMix(movement, 0, []);
   movement.velocity.y = 4;
   const rising = natureMix(movement, 1, []);
+  assert.equal(day.crickets, 0);
   assert.ok(rising.crickets > day.crickets);
   assert.ok(day.birds > 0 && rising.birds === 0);
   assert.ok(rising.flight > day.flight);
@@ -99,7 +100,7 @@ test('night brings out crickets and a lightway ride replaces the sound of wings'
   chunk.dispose();
 });
 
-test('daytime birds sing across every non-desert region, fade out by dusk and night, and stay silent in red rock', () => {
+test('day has birds without crickets, dusk blends both, night has only crickets, and red rock has no birds', () => {
   const sounds = makeSounds({
     createBuffer: (_channels, length, sampleRate) => {
       const data = new Float32Array(length);
@@ -123,17 +124,22 @@ test('daytime birds sing across every non-desert region, fade out by dusk and ni
     const day = natureMix(movement, 0, []);
     const dusk = natureMix(movement, .38, []);
     const night = natureMix(movement, 1, []);
+    assert.equal(day.crickets, 0, site.name);
+    assert.equal(night.birds, 0, site.name);
     if (site.id === redRock.id) {
       assert.equal(day.birds, 0, site.name);
+      assert.equal(dusk.birds, 0, site.name);
     } else {
-      assert.ok(day.birds > .5, site.name);
+      assert.ok(day.birds > dusk.birds && dusk.birds > .4, site.name);
     }
-    assert.equal(dusk.birds, 0, site.name);
-    assert.equal(night.birds, 0, site.name);
+    if (site.at[1] - Math.max(0, ground(site.at[0], site.at[2])) < 18) {
+      assert.ok(night.crickets > dusk.crickets && dusk.crickets > 0, site.name);
+    }
   }
   for (const stop of desertStops) {
     movement.travel(stop);
     assert.equal(natureMix(movement, 0, []).birds, 0, stop.name);
+    assert.equal(natureMix(movement, .38, []).birds, 0, stop.name);
   }
   movement.travel(village);
   sync();
