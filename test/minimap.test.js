@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectPosition, unprojectPosition, zoomAt } from '../engine/Minimap.js';
+import { createMinimap, projectPosition, unprojectPosition, zoomAt } from '../engine/Minimap.js';
 import { bounds, moonlightVillage, sites } from '../world/geography.js';
 import { CollisionManager } from '../engine/CollisionManager.js';
 
@@ -71,4 +71,133 @@ test('northwest Mushroom Village projects inside the upper-left quadrant of the 
   const { left, top } = projectPosition({ x, z }, true);
   assert.ok(left > 6 && left < 50);
   assert.ok(top > 6 && top < 50);
+});
+
+test('2D minimap collapses to the nearest phone edge and reopens with synced player position', t => {
+  const makeNode = (extra = {}) => {
+    const classes = new Set();
+    const attrs = new Map();
+    const props = new Map();
+    return {
+      hidden: false,
+      textContent: '',
+      title: '',
+      dataset: {},
+      children: [],
+      offsetWidth: 142,
+      offsetHeight: 142,
+      clientHeight: 142,
+      style: {
+        left: '', right: '', top: '', bottom: '',
+        setProperty(k, v) { props.set(k, v); },
+        getPropertyValue(k) { return props.get(k) ?? ''; }
+      },
+      classList: {
+        add(c) { classes.add(c); },
+        remove(c) { classes.delete(c); },
+        contains(c) { return classes.has(c); },
+        toggle(c, force) {
+          const next = force === undefined ? !classes.has(c) : Boolean(force);
+          if (next) classes.add(c);
+          else classes.delete(c);
+          return next;
+        }
+      },
+      setAttribute(k, v) { attrs.set(k, v); },
+      getAttribute(k) { return attrs.get(k); },
+      append(...items) { this.children.push(...items); },
+      insertBefore(item) { this.children.push(item); },
+      contains(target) { return target === this; },
+      setPointerCapture() {},
+      releasePointerCapture() {},
+      getBoundingClientRect() { return { left: 16, top: 420, width: 142, height: 142 }; },
+      ...extra
+    };
+  };
+
+  const ctxStub = {
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData() {},
+    resetTransform() {},
+    clearRect() {},
+    translate() {},
+    scale() {},
+    beginPath() {},
+    arc() {},
+    fill() {},
+    stroke() {},
+    fillRect() {},
+    moveTo() {},
+    lineTo() {},
+    closePath() {},
+    strokeText() {},
+    fillText() {}
+  };
+  const land = makeNode({ width: 36, height: 24, getContext: () => ctxStub });
+  const transit = makeNode({ width: 36, height: 24, hidden: true, getContext: () => ctxStub });
+  const dot = makeNode();
+  const coordinates = makeNode({ hidden: true });
+  const restore = makeNode();
+  const layers = makeNode();
+  const legend = makeNode({ hidden: true });
+  const zoom = makeNode();
+  const collapse = makeNode({ offsetHeight: 46 });
+  const panel = makeNode({
+    querySelector(sel) {
+      return { '#map-toggle': layers, '#map-legend': legend, '#map-zoom': zoom, '#map-collapse': collapse }[sel] ?? null;
+    }
+  });
+  const map = makeNode({
+    parentElement: panel,
+    querySelector(sel) {
+      return { canvas: land, '#map-transit': transit, '#map-player': dot, '#map-coordinates': coordinates, svg: restore }[sel] ?? null;
+    }
+  });
+
+  const prevDoc = globalThis.document, prevWin = globalThis.window;
+  const prevW = globalThis.innerWidth, prevH = globalThis.innerHeight;
+  globalThis.innerWidth = 390;
+  globalThis.innerHeight = 844;
+  globalThis.document = {
+    createElement: () => makeNode(),
+    querySelector: () => null
+  };
+  globalThis.window = { addEventListener() {} };
+  t.after(() => {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.innerWidth = prevW;
+    globalThis.innerHeight = prevH;
+  });
+
+  let focused = 0;
+  const updateMap = createMinimap(map, () => { focused++; }, () => {});
+
+  // Default collapse tucks the map to the left edge of the phone.
+  collapse.onclick({ stopPropagation() {} });
+  assert.equal(panel.classList.contains('collapsed'), true);
+  assert.equal(panel.dataset.side, 'left');
+  assert.equal(collapse.getAttribute('aria-label'), 'Open map');
+  assert.ok(focused >= 1);
+
+  // Move player while collapsed, then reopen and confirm marker updates and label resets.
+  const beforeLeft = dot.style.left;
+  updateMap({ x: 180, z: 40 }, null);
+  assert.equal(dot.style.left, beforeLeft);
+
+  collapse.onclick({ stopPropagation() {} });
+  assert.equal(panel.classList.contains('collapsed'), false);
+  assert.equal(collapse.getAttribute('aria-label'), 'Collapse map');
+  assert.notEqual(dot.style.left, beforeLeft);
+
+  // Dragging minimap to the right side of the phone and collapsing docks it to the right edge.
+  map.onpointerdown({ isPrimary: true, button: 0, pointerId: 1, clientX: 40, clientY: 450, target: map });
+  map.onpointermove({ pointerId: 1, clientX: 250, clientY: 470 });
+  assert.equal(panel.dataset.side, 'right');
+
+  collapse.onclick({ stopPropagation() {} });
+  assert.equal(panel.classList.contains('collapsed'), true);
+  assert.equal(panel.dataset.side, 'right');
+  assert.equal(panel.style.left, '');
+  assert.ok(panel.style.top.endsWith('px'));
 });

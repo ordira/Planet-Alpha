@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Scene } from 'three';
 import { AssetManager } from '../engine/AssetManager.js';
+import { createMusic } from '../engine/AudioManager.js';
 import { CollisionManager } from '../engine/CollisionManager.js';
 import { InteractionManager } from '../engine/InteractionManager.js';
 import { Movement } from '../engine/Movement.js';
 import { MobileEngine, isMobileDevice } from '../engine/mobile.js';
+import { flowerValley, moonlightVillage, settlements, skyHub, village } from '../world/geography.js';
 
 const assets = new AssetManager();
 
@@ -271,4 +273,127 @@ test('tapping F prompts directly triggers actions on mobile without double-firin
   stop.dispatch('pointerdown', { pointerId: 24, pointerType: 'touch', clientX: 50, clientY: 50 });
   stop.dispatch('pointerup', { pointerId: 24, pointerType: 'touch', clientX: 50, clientY: 50 });
   assert.equal(calls.stop, 1);
+});
+
+test('Lightway flight hides the riding banner on mobile while keeping Flower Cart and desktop prompts', () => {
+  const { mobile, env } = createHarness();
+  const lightwayRide = { route: { id: 'V3', cart: false }, legs: [{ to: { name: 'Yucca Gardens' } }] };
+  const cartRide = { route: { id: 'Cart', cart: true }, legs: [{ to: { name: 'Rose Garden' } }] };
+
+  assert.equal(mobile.shouldShowRidePrompt(null), false);
+  assert.equal(mobile.shouldShowRidePrompt(lightwayRide), false);
+  assert.equal(mobile.shouldShowRidePrompt(cartRide), true);
+
+  const desktop = createHarness({
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+    platform: 'Win32',
+    coarse: false
+  });
+  assert.equal(desktop.mobile.shouldShowRidePrompt(lightwayRide), true);
+  assert.equal(desktop.mobile.shouldShowRidePrompt(cartRide), true);
+  env.setCoarse(true);
+});
+
+test('Web Audio city BGM switcher plays across all regions without per-track gesture blocks and resumes offset', async () => {
+  const started = [];
+  const context = {
+    currentTime: 0,
+    createGain() {
+      return {
+        gain: {
+          value: 0,
+          targets: [],
+          setTargetAtTime(v, t, c) {
+            this.value = v;
+            this.targets.push([v, t, c]);
+          }
+        },
+        connect() {},
+        disconnect() {}
+      };
+    },
+    createBufferSource() {
+      const node = {
+        buffer: null,
+        loop: false,
+        stopped: false,
+        disconnected: false,
+        startOffset: 0,
+        connect() {},
+        disconnect() { this.disconnected = true; },
+        start(_when, offset = 0) {
+          this.startOffset = offset;
+          started.push(this);
+        },
+        stop() { this.stopped = true; }
+      };
+      return node;
+    }
+  };
+
+  const errors = [];
+  let cleared = 0;
+  let failNext = false;
+  const loadedUrls = [];
+  const music = createMusic(context, {}, (name, err) => errors.push(`${name}: ${err.message}`), {
+    clear: () => { cleared++; },
+    maxCached: 2,
+    loader: async url => {
+      loadedUrls.push(url);
+      if (failNext) {
+        failNext = false;
+        throw new Error('Network offline');
+      }
+      return { duration: 100, url };
+    }
+  });
+
+  const pos = site => ({ x: site.at[0], z: site.at[2] });
+  const saguaro = settlements.find(s => s.id === 'saguaro');
+
+  // Start in Dewdrop Village (forest BGM), then travel across cities asynchronously.
+  music(pos(village));
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(started.length, 1);
+  assert.equal(started[0].startOffset, 0);
+
+  // Rapidly pass through Mushroom Village to Saguaro Village: stale intermediate load must not start.
+  music(pos(moonlightVillage));
+  music(pos(saguaro));
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(started.length, 2);
+  assert.ok(decodeURIComponent(started[1].buffer.url).endsWith('Saguaro Village.mp3'));
+
+  // Advance playback clock by 37s, pause (e.g. background tab), then resume in Saguaro Village at 37s offset.
+  context.currentTime = 37;
+  music(null);
+  await new Promise(r => setTimeout(r, 280));
+  assert.equal(started[1].stopped, true);
+
+  music(pos(saguaro));
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(started.length, 3);
+  assert.equal(started[2].startOffset, 37);
+
+  // Visit Sky Lakes with a transient failure, then force-retry on user tap and clear the error.
+  failNext = true;
+  music(pos(skyHub));
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(errors.length, 1);
+
+  music(pos(skyHub), true);
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(started.length, 4);
+  assert.ok(decodeURIComponent(started[3].buffer.url).endsWith('CrystalWorld.mp3'));
+  assert.ok(cleared > 0);
+
+  // Visit Flower Fairy Valley as the 5th region.
+  music(pos(flowerValley));
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(started.length, 5);
+  assert.ok(decodeURIComponent(started[4].buffer.url).endsWith('Peach Blossom Valley.mp3'));
+
+  // Cleanup active fade-out timers so the test exits immediately.
+  music(null);
+  await new Promise(r => setTimeout(r, 280));
 });

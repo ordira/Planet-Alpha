@@ -327,10 +327,11 @@ export function createMinimap(map, focusWorld, showStation) {
     }
     map.insertBefore(label, dot);
   });
-  let expanded = false, pointer, dragged = false, location;
+  let expanded = false, collapsed = false, side = 'left', pointer, dragged = false, location;
   const player = { x: 0, z: 0 };
   let coordinateTimer, local = false, view;
   const zoom = panel.querySelector('#map-zoom');
+  const collapse = panel.querySelector('#map-collapse');
   function setPreset(useLocal) {
     local = useLocal;
     view = undefined;
@@ -354,15 +355,76 @@ export function createMinimap(map, focusWorld, showStation) {
     focusWorld();
   };
 
+  function updateSide(left, mapWidth) {
+    const viewWidth = globalThis.innerWidth || 0;
+    if (!viewWidth) return;
+    side = left + mapWidth / 2 > viewWidth / 2 ? 'right' : 'left';
+    panel.dataset.side = side;
+  }
   function place(x, y) {
-    const left = Math.max(0, Math.min(x, innerWidth - map.offsetWidth));
-    const top = Math.max(0, Math.min(y, innerHeight - map.offsetHeight));
+    const mapWidth = map.offsetWidth || 142, mapHeight = map.offsetHeight || 142;
+    const left = Math.max(0, Math.min(x, innerWidth - mapWidth));
+    const top = Math.max(0, Math.min(y, innerHeight - mapHeight));
     location = { left, top };
+    updateSide(left, mapWidth);
     panel.style.left = `${left}px`;
+    panel.style.right = 'auto';
     panel.style.top = `${top}px`;
     panel.style.bottom = 'auto';
   }
+  function applyCollapsedPosition() {
+    panel.style.left = panel.style.right = '';
+    if (location) {
+      const tabHeight = collapse?.offsetHeight || 46;
+      const minTop = 64;
+      const maxTop = Math.max(minTop, (globalThis.innerHeight || 800) - tabHeight - 82);
+      const centeredTop = location.top + (142 - tabHeight) / 2;
+      panel.style.top = `${Math.round(Math.max(minTop, Math.min(centeredTop, maxTop)))}px`;
+      panel.style.bottom = 'auto';
+    } else {
+      panel.style.top = panel.style.bottom = '';
+    }
+  }
+  function setCollapsed(nextState) {
+    if (collapsed === nextState) return;
+    if (nextState && expanded) toggle();
+    if (pointer) {
+      map.releasePointerCapture?.(pointer.id);
+      pointer = null;
+    }
+    if (nextState && !location) {
+      const rect = panel.getBoundingClientRect?.();
+      if (rect?.width) updateSide(rect.left, rect.width);
+    }
+    collapsed = nextState;
+    panel.classList.toggle('collapsed', collapsed);
+    panel.dataset.side = side;
+    if (collapse) {
+      const label = collapsed ? 'Open map' : 'Collapse map';
+      collapse.setAttribute('aria-label', label);
+      collapse.title = label;
+    }
+    if (collapsed) {
+      coordinates.hidden = true;
+      clearTimeout(coordinateTimer);
+      applyCollapsedPosition();
+    } else {
+      panel.style.left = panel.style.right = panel.style.top = panel.style.bottom = '';
+      if (location) place(location.left, location.top);
+      render();
+      refreshTransit();
+    }
+    focusWorld();
+  }
+  if (collapse) {
+    collapse.onpointerdown = e => e.stopPropagation();
+    collapse.onclick = e => {
+      e.stopPropagation();
+      setCollapsed(!collapsed);
+    };
+  }
   function toggle() {
+    if (collapsed) return setCollapsed(false);
     if (pointer) map.releasePointerCapture(pointer.id);
     pointer = null;
     expanded = !expanded;
@@ -371,7 +433,7 @@ export function createMinimap(map, focusWorld, showStation) {
     map.setAttribute('aria-label', expanded ? 'Restore map' : 'Enlarge map');
     map.title = expanded ? '' : 'Drag to move · Click to enlarge';
     if (expanded) {
-      panel.style.left = panel.style.top = panel.style.bottom = '';
+      panel.style.left = panel.style.right = panel.style.top = panel.style.bottom = '';
     } else if (location) place(location.left, location.top);
     refreshTransit();
     focusWorld();
@@ -452,7 +514,8 @@ export function createMinimap(map, focusWorld, showStation) {
     if (expanded && (e.key === 'Escape' || focusHero) && !document.querySelector('dialog[open]')) toggle();
   });
   window.addEventListener('resize', () => {
-    if (!expanded && location) place(location.left, location.top);
+    if (collapsed) applyCollapsedPosition();
+    else if (!expanded && location) place(location.left, location.top);
   });
 
   function currentView() {
@@ -481,11 +544,11 @@ export function createMinimap(map, focusWorld, showStation) {
       route = ride?.route;
       next = ride?.legs[0].to;
       destination = ride?.legs.at(-1).to;
-      refreshTransit();
+      if (!collapsed) refreshTransit();
     }
     if (position.x === player.x && position.z === player.z) return;
     player.x = position.x;
     player.z = position.z;
-    render();
+    if (!collapsed) render();
   };
 }

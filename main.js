@@ -197,16 +197,20 @@ async function boot() {
       sites.forEach((s, i) => places.children[i].setAttribute('aria-current', String(s === site)));
     }
     const sitting = Boolean(interactions.focused?.seat);
+    const showRidePrompt = mobile.shouldShowRidePrompt(ride);
     if (movement.flying !== flying || sitting !== seated || riding !== ride) {
       flying = movement.flying;
       seated = sitting;
       riding = ride;
-      $('riding').hidden = !ride;
+      $('riding').dataset.cart = String(Boolean(ride?.route.cart));
+      $('riding').hidden = !showRidePrompt;
       $('tips').querySelector('kbd').textContent = ride || seated ? 'F' : 'WASD';
       $('move-hint').textContent = ride ? 'Stop next' : seated ? 'Stand up' : 'Move';
       $('motion').querySelector('span').textContent = ride ? 'Release' : flying ? 'Flying' : 'Walking';
       $('motion').title = ride ? 'Release into flight (Space)' : 'Toggle flight (Space)';
       $('motion').disabled = seated;
+    } else if ($('riding').hidden === showRidePrompt) {
+      $('riding').hidden = !showRidePrompt;
     }
     if (ride) {
       const next = ride.legs[0].to, end = ride.legs.at(-1).to;

@@ -70,7 +70,7 @@ kbd { font: 600 12px "Segoe UI",sans-serif; border: 1px solid #fffff566; border-
 }
 #minimap > * { pointer-events: none; position: absolute; }
 #minimap:active { cursor: grabbing; }
-#map-panel:has([aria-expanded=true]) {
+#map-panel:not(.collapsed):has(#minimap[aria-expanded=true]) {
   --size: min(112vh, 94vw, 990px);
   height: calc(var(--size) * 2 / 3);
   left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%);
@@ -104,6 +104,38 @@ kbd { font: 600 12px "Segoe UI",sans-serif; border: 1px solid #fffff566; border-
 #map-legend { right: 8px; display: flex; align-items: center; border-radius: 18px; pointer-events: none; }
 #map-legend span { border-bottom: 3px solid var(--route); }
 #minimap[aria-expanded=false] ~ #map-legend { display: none; }
+#minimap[aria-expanded=true] ~ #map-collapse { display: none; }
+#map-collapse {
+  position: absolute; bottom: 7px; left: 7px; z-index: 1;
+  width: 28px; height: 28px; min-height: 28px; padding: 0; border-radius: 50%;
+  background: #103733ef; color: var(--gold); border: 1px solid #ffe4a180;
+  box-shadow: 0 2px 8px #041d1a88;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+#map-collapse:hover { background: #1c4e48f5; }
+#map-panel[data-side=right]:not(.collapsed) #map-collapse { left: auto; right: 7px; }
+#map-panel[data-side=right] #map-collapse svg { transform: scaleX(-1); }
+#map-collapse svg { width: 16px; height: 16px; }
+#map-collapse .map-tab { display: none; }
+#map-panel.collapsed {
+  width: auto; height: auto; left: 0; right: auto; z-index: 2;
+  bottom: calc(var(--edge) + 120px);
+}
+#map-panel.collapsed[data-side=right] { left: auto; right: 0; }
+#map-panel.collapsed > :not(#map-collapse) { display: none !important; }
+#map-panel.collapsed #map-collapse {
+  position: static; width: auto; height: 46px; min-height: 46px;
+  padding: 0 11px 0 calc(9px + env(safe-area-inset-left, 0px));
+  border-radius: 0 22px 22px 0; border-left: none;
+  background: #102e32e0; backdrop-filter: blur(16px);
+  box-shadow: 0 4px 16px #06212466;
+}
+#map-panel.collapsed[data-side=right] #map-collapse {
+  padding: 0 calc(9px + env(safe-area-inset-right, 0px)) 0 11px;
+  border-radius: 22px 0 0 22px; border-left: 1px solid #ffe4a180; border-right: none;
+}
+#map-panel.collapsed #map-collapse .map-fold { display: none; }
+#map-panel.collapsed #map-collapse .map-tab { display: block; width: 22px; height: 22px; }
 #minimap:has(#map-transit:not([hidden])) .map-label { font-size: clamp(10px, calc(var(--size) * .04), 13px); }
 .map-label {
   left: calc(var(--origin-x) + var(--x) * var(--unit-x)); top: calc(var(--origin-z) + var(--z) * var(--unit-z));
@@ -202,7 +234,9 @@ html.mobile #stop.pressed, html.mobile #stop:active {
 }
 @media (max-width: 850px) { #tips { display: none; } }
 @media (max-width: 540px) {
-  #map-panel:has([aria-expanded=false]) { --size: 142px; bottom: min(210px, 100vh - var(--size) - 8px); }
+  #map-panel:not(.collapsed):has(#minimap[aria-expanded=false]) { --size: 142px; bottom: min(210px, 100vh - var(--size) - 8px); }
+  #map-panel.collapsed { bottom: min(258px, 100vh - 126px); }
+  #riding:not([data-cart="true"]) { display: none; }
   #actions { bottom: 86px; }
   .brand, .row, button { gap: 6px; }
   .brand svg { width: 30px; }
@@ -212,8 +246,13 @@ html.mobile #stop.pressed, html.mobile #stop:active {
   h1 { font-size: 22px; }
   #motion kbd { display: none; }
 }
-html.mobile #map-panel:has([aria-expanded=false]) {
+html.mobile #riding:not([data-cart="true"]) { display: none !important; }
+html.mobile #map-panel:not(.collapsed) #map-collapse { width: 32px; height: 32px; min-height: 32px; }
+html.mobile #map-panel:not(.collapsed):has(#minimap[aria-expanded=false]) {
   bottom: min(calc(245px + env(safe-area-inset-bottom, 0px)), 100vh - var(--size) - 72px);
+}
+html.mobile #map-panel.collapsed {
+  bottom: min(calc(288px + env(safe-area-inset-bottom, 0px)), 100vh - 126px);
 }
 html.mobile #actions {
   bottom: calc(130px + env(safe-area-inset-bottom, 0px));
@@ -224,16 +263,18 @@ html.mobile #action, html.mobile #board {
 }
 @media (max-width: 540px) {
   html.mobile #actions { bottom: calc(228px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 32px); }
+  html.mobile:has(#stick[hidden]) #actions { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (max-height: 500px) {
   html.mobile .touch { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
   html.mobile #stick { width: 96px; height: 96px; }
   html.mobile #stick span { width: 36px; height: 36px; }
   html.mobile #vertical button { width: 48px; height: 48px; min-height: 48px; }
-  html.mobile #map-panel:has([aria-expanded=false]) { --size: 112px; top: 66px; bottom: auto; }
+  html.mobile #map-panel:not(.collapsed):has(#minimap[aria-expanded=false]) { --size: 112px; top: 66px; bottom: auto; }
+  html.mobile #map-panel.collapsed { top: 84px; bottom: auto; }
   html.mobile #actions { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 270px); }
 }
 @media (max-height: 480px) {
-  #map-panel:has([aria-expanded=false]) { --size: 132px; }
+  #map-panel:not(.collapsed):has(#minimap[aria-expanded=false]) { --size: 132px; }
   #actions { bottom: 76px; }
 }

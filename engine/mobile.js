@@ -144,6 +144,11 @@ export class MobileEngine {
     return this.active ? 'Stop next · Tap' : 'Stop next · F';
   }
 
+  shouldShowRidePrompt(ride) {
+    if (!ride) return false;
+    return !this.active || Boolean(ride.route?.cart);
+  }
+
   update() {
     if (!this.active) return;
     const locked = Boolean(this.movement.ride) || Boolean(this.interactions?.focused);

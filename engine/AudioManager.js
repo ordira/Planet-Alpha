@@ -1,6 +1,6 @@
 import { MathUtils } from 'three';
 import { makeSounds } from '../generators/sounds.js';
-import { bank, desert, ground, moonSquare, tau, valleyDistance, wetland } from '../world/land.js';
+import { bank, desert, FLIGHT_CEILING, ground, moonSquare, tau, valleyDistance, wetland } from '../world/land.js';
 
 const forest = new URL('../asset/bgm/DragonMaster-Twilight tranquite.mp3', import.meta.url).href;
 const moon = new URL('../asset/bgm/DragonMaster-Sunlight on the Rainbow Waterfall.mp3', import.meta.url).href;
@@ -27,8 +27,11 @@ export function natureMix(movement, night, chunks) {
   const flight = flying && !ride && !interactions.focused ? .16 + .84 * speed : 0;
   const lightway = ride && !ride.route.cart ? (ride.route.trunk ? 1 : .75) : 0;
   const shore = Math.hypot(Math.max(0, bank(x, z)), y);
+  const day = 1 - MathUtils.smoothstep(night, .04, .34);
+  const lush = 1 - MathUtils.smoothstep(desert(x, z), .15, .5);
   const mix = {
     wind: outside * (.24 + .44 * altitude + .31 * flight + .45 * lightway),
+    birds: outside * day * lush * (1 - .4 * MathUtils.smoothstep(y, 34, FLIGHT_CEILING)) * (1 - .4 * lightway),
     crickets: outside * (.1 + .9 * night) * (1 - altitude) * (1 - .8 * desert(x, z)),
     water: .8 * (1 - MathUtils.smoothstep(shore, 1, 11)),
     fire: 0, flight, lightway
@@ -84,39 +87,137 @@ function createNature(context, output) {
   };
 }
 
-function createMusic(context, output, report) {
-  const players = new Map();
-  let current;
-  return position => {
-    const url = position && mapMusic(position, current);
-    if (url === current) return;
+function decodeAudio(context, data) {
+  return new Promise((resolve, reject) => {
+    const pending = context.decodeAudioData(data, resolve, reject);
+    if (pending?.then) pending.then(resolve, reject);
+  });
+}
+
+async function fetchAudioBuffer(url, context) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return decodeAudio(context, await response.arrayBuffer());
+}
+
+export function createMusic(context, output, report, {
+  clear = () => {},
+  loader = fetchAudioBuffer,
+  maxCached = 2
+} = {}) {
+  const cache = new Map();
+  const loading = new Map();
+  const active = new Map();
+  const offsets = new Map();
+  let current = null;
+  let failedUrl = null;
+  let retryAt = 0;
+
+  function currentOffset(entry) {
+    if (!(entry.buffer?.duration > 0)) return 0;
+    const elapsed = Math.max(0, context.currentTime - entry.startedAt);
+    return (entry.offset + elapsed) % entry.buffer.duration;
+  }
+
+  function evict() {
+    for (const key of cache.keys()) {
+      if (cache.size <= maxCached) break;
+      if (key !== current && !active.has(key)) cache.delete(key);
+    }
+  }
+
+  function stopEntry(url, entry, fadeTime, delayMs) {
+    clearTimeout(entry.stopTimer);
+    entry.level.gain.setTargetAtTime(0, context.currentTime, fadeTime);
+    entry.stopTimer = setTimeout(() => {
+      offsets.set(url, currentOffset(entry));
+      try { entry.source.stop(); } catch {}
+      entry.source.disconnect();
+      entry.level.disconnect();
+      if (active.get(url) === entry) active.delete(url);
+      evict();
+    }, delayMs);
+  }
+
+  function load(url) {
+    if (cache.has(url)) {
+      const buffer = cache.get(url);
+      cache.delete(url);
+      cache.set(url, buffer);
+      return Promise.resolve(buffer);
+    }
+    if (loading.has(url)) return loading.get(url);
+    const task = Promise.resolve().then(() => loader(url, context)).then(buffer => {
+      loading.delete(url);
+      cache.delete(url);
+      cache.set(url, buffer);
+      evict();
+      return buffer;
+    }, error => {
+      loading.delete(url);
+      throw error;
+    });
+    loading.set(url, task);
+    return task;
+  }
+
+  function focusTrack(url) {
+    for (const [otherUrl, entry] of active) {
+      if (otherUrl !== url) stopEntry(otherUrl, entry, .55, 3500);
+    }
+  }
+
+  return (position, forceRetry = false) => {
+    const now = performance.now();
+    if (forceRetry) retryAt = 0;
+    const url = position ? mapMusic(position, current) : null;
+    if (url === current) {
+      if (!url || active.has(url) || loading.has(url)) return;
+      if (failedUrl === url && now < retryAt) return;
+    }
     current = url;
     if (!url) {
-      for (const player of players.values()) {
-        clearTimeout(player.stop);
-        player.stop = setTimeout(() => player.audio.pause(), 250);
-      }
+      for (const [activeUrl, entry] of active) stopEntry(activeUrl, entry, .06, 250);
       return;
     }
-    if (!players.has(url)) {
-      const audio = new Audio(url);
-      audio.loop = true;
-      const level = gain(context, output);
-      context.createMediaElementSource(audio).connect(level);
-      players.set(url, { audio, level });
+    if (active.has(url)) {
+      failedUrl = null;
+      retryAt = 0;
+      clear('Map music');
+      const keep = active.get(url);
+      clearTimeout(keep.stopTimer);
+      keep.stopTimer = null;
+      keep.level.gain.setTargetAtTime(1, context.currentTime, .55);
+      focusTrack(url);
+      return;
     }
-    const next = players.get(url);
-    clearTimeout(next.stop);
-    next.audio.play().then(() => {
+    load(url).then(buffer => {
       if (current !== url) return;
-      for (const player of players.values()) {
-        const active = player === next;
-        player.level.gain.setTargetAtTime(active ? 1 : 0, context.currentTime, .55);
-        clearTimeout(player.stop);
-        if (!active) player.stop = setTimeout(() => player.audio.pause(), 3500);
+      failedUrl = null;
+      retryAt = 0;
+      clear('Map music');
+      if (active.has(url)) {
+        const keep = active.get(url);
+        clearTimeout(keep.stopTimer);
+        keep.stopTimer = null;
+        keep.level.gain.setTargetAtTime(1, context.currentTime, .55);
+      } else {
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        const level = gain(context, output);
+        source.connect(level);
+        const offset = buffer.duration > 0 ? (offsets.get(url) ?? 0) % buffer.duration : 0;
+        source.start(0, offset);
+        level.gain.setTargetAtTime(1, context.currentTime, .55);
+        active.set(url, { source, level, buffer, startedAt: context.currentTime, offset, stopTimer: null });
       }
+      focusTrack(url);
     }).catch(error => {
-      if (current === url) report('Map music', error);
+      if (current !== url) return;
+      failedUrl = url;
+      retryAt = performance.now() + 4000;
+      report('Map music', error);
     });
   };
 }
@@ -149,51 +250,80 @@ function bindChannel(id, change) {
 }
 
 export function bindAudio(engine) {
-  let context, music, nature, updateMusic, updateNature;
+  let context, music, nature, updateMusic, updateNature, errorSource;
   function report(name, error) {
     console.error(name, error);
+    errorSource = name;
     const message = document.getElementById('audio-error');
     message.textContent = `${name} unavailable: ${error.message}`;
     message.hidden = false;
   }
+  function clear(name) {
+    if (errorSource && name && errorSource !== name) return;
+    errorSource = null;
+    const message = document.getElementById('audio-error');
+    if (message) message.hidden = true;
+  }
   const musicVolume = bindChannel('music', value => {
-    music?.gain.setTargetAtTime(value, context.currentTime, .035);
-    updateMusic?.(value ? engine.movement.position : null);
+    if (music && context) music.gain.setTargetAtTime(value, context.currentTime, .035);
+    updateMusic?.(value ? engine.movement.position : null, Boolean(value));
   });
-  const natureVolume = bindChannel('nature', value => nature?.gain.setTargetAtTime(value, context.currentTime, .035));
+  const natureVolume = bindChannel('nature', value => {
+    if (nature && context) nature.gain.setTargetAtTime(value, context.currentTime, .035);
+  });
   function update() {
     if (context?.state !== 'running' || !updateNature) return;
     if (musicVolume()) updateMusic(engine.movement.position);
     updateNature(engine);
   }
   function start(event) {
-    if (event?.type === 'pointerdown' && event.pointerType !== 'mouse') return;
-    if (context?.state === 'running' && event) return;
+    if (event?.type === 'pointerdown' && event.pointerType && event.pointerType !== 'mouse') return;
+    if (context?.state === 'running') {
+      if (musicVolume()) updateMusic?.(engine.movement.position, Boolean(event));
+      return;
+    }
     if (!context) {
+      const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
       try {
-        context = new AudioContext();
+        context = new AudioCtx();
         music = gain(context, context.destination);
         nature = gain(context, context.destination);
         music.gain.value = musicVolume();
         nature.gain.value = natureVolume();
-        updateMusic = createMusic(context, music, report);
+        updateMusic = createMusic(context, music, report, { clear });
         updateNature = createNature(context, nature);
       } catch (error) {
         report('Audio', error);
         return;
       }
     }
-    if (context.state !== 'running') context.resume().catch(error => report('Audio', error));
-    if (musicVolume()) updateMusic?.(engine.movement.position);
+    if (event && context.state !== 'running') {
+      try {
+        const silent = context.createBufferSource();
+        silent.buffer = context.createBuffer(1, 1, 22050);
+        silent.connect(context.destination);
+        silent.start(0);
+      } catch {}
+    }
+    if (context.state !== 'running') {
+      context.resume().then(() => {
+        clear('Audio');
+        if (!document.hidden && musicVolume()) updateMusic?.(engine.movement.position, true);
+      }).catch(error => {
+        if (event) report('Audio', error);
+      });
+    }
+    if (musicVolume()) updateMusic?.(engine.movement.position, Boolean(event));
   }
-  window.addEventListener('pointerdown', start);
-  window.addEventListener('pointerup', start);
-  window.addEventListener('keydown', start);
+  const gestureOptions = { capture: true, passive: true };
+  for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
+    window.addEventListener(type, start, gestureOptions);
+  }
   document.addEventListener('visibilitychange', () => {
     if (!context) return;
     if (document.hidden) {
       updateMusic?.(null);
-      context.suspend().catch(error => report('Audio', error));
+      context.suspend().catch(() => {});
     } else start();
   });
   return update;

@@ -80,5 +80,38 @@ export function makeSounds(context) {
     const scuff = Math.exp(-22 * t) + .42 * Math.exp(-65 * Math.abs(t - .075));
     return .34 * heel + .53 * gravel * scuff;
   });
-  return { step, wind, water, fire, crickets, flight, lightway };
+
+  const birds = buffer(19, () => 0);
+  const song = birds.getChannelData(0);
+  const motifs = [[1, 1.14, 1.24], [1.16, .96, 1.16, .96], [1, 1.22, .94, 1.12], [1.18, 1]];
+  for (const [register, distant] of [[3100, 1], [3850, .52]]) {
+    for (let start = .5 + rand() * 1.1; start < 17.8; start += 1.65 + 2.35 * rand()) {
+      const style = Math.floor(3 * rand());
+      const notes = style === 1 ? [1, .94 + .12 * rand()] : motifs[Math.floor(motifs.length * rand())];
+      const base = register * (.86 + .26 * rand());
+      const volume = distant * (.052 + .058 * rand());
+      let cursor = start;
+      for (let n = 0; n < notes.length; n++) {
+        const duration = style === 1 ? .11 + .05 * rand() : .036 + .028 * rand();
+        const gap = style === 1 ? .035 : .026 + .034 * rand();
+        const pitch = base * notes[n];
+        const sweep = style === 0 ? -.26 - .14 * rand() : .15 + .18 * rand();
+        const flutter = style === 1 ? 46 + 22 * rand() : 0;
+        const samples = Math.round(rate * duration);
+        const offset = Math.floor(cursor * rate);
+        let phase = 0;
+        for (let i = 0; i < samples && offset + i < song.length; i++) {
+          const u = i / samples, t = i / rate;
+          const shape = style === 2 ? 1 + sweep * Math.sin(Math.PI * u) : 1 + sweep * u ** .75;
+          const freq = pitch * shape * (flutter ? 1 + .055 * Math.sin(tau * flutter * t) : 1);
+          phase += tau * freq / rate;
+          const am = flutter ? .58 + .42 * Math.sin(tau * flutter * t) : 1;
+          const env = Math.sin(Math.PI * u) ** 1.3 * Math.exp(-2.1 * u) * 1.75 * am;
+          song[offset + i] += volume * env * (Math.sin(phase) + (freq < 5000 ? .12 * Math.sin(2 * phase) : 0));
+        }
+        cursor += duration + gap;
+      }
+    }
+  }
+  return { step, wind, water, fire, crickets, birds, flight, lightway };
 }

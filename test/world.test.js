@@ -9,6 +9,7 @@ import { InstanceManager } from '../engine/InstanceManager.js';
 import { InteractionManager } from '../engine/InteractionManager.js';
 import { Movement } from '../engine/Movement.js';
 import { terrain } from '../generators/terrain.js';
+import { makeSounds } from '../generators/sounds.js';
 import { bridge, buildSettlement, house } from '../generators/architecture.js';
 import { generateSettlement, generateSettlements, homes } from '../generators/settlement.js';
 import { build as heartwood } from '../regions/heartwood.js';
@@ -17,7 +18,7 @@ import { build as lakes } from '../regions/lakes.js';
 import { build as saguaro } from '../regions/saguaro.js';
 import { build as orchard } from '../regions/orchard.js';
 import { build as forest } from '../regions/wilds.js';
-import { bank, cell, flowerValley, ground, key, moonlightVillage, settlements, SIZE, sites, skyBridges, skyHub, village, market, wilds, windleaf } from '../world/geography.js';
+import { bank, cell, desertStops, flowerValley, ground, key, moonlightVillage, settlements, SIZE, sites, skyBridges, skyHub, village, market, wilds, windleaf } from '../world/geography.js';
 
 const assets = new AssetManager();
 
@@ -87,6 +88,7 @@ test('night brings out crickets and a lightway ride replaces the sound of wings'
   movement.velocity.y = 4;
   const rising = natureMix(movement, 1, []);
   assert.ok(rising.crickets > day.crickets);
+  assert.ok(day.birds > 0 && rising.birds === 0);
   assert.ok(rising.flight > day.flight);
   assert.ok(rising.wind > day.wind);
   assert.equal(rising.lightway, 0);
@@ -94,6 +96,51 @@ test('night brings out crickets and a lightway ride replaces the sound of wings'
   const ride = natureMix(movement, 1, []);
   assert.equal(ride.flight, 0);
   assert.ok(ride.lightway > 0);
+  chunk.dispose();
+});
+
+test('daytime birds sing across every non-desert region, fade out by dusk and night, and stay silent in red rock', () => {
+  const sounds = makeSounds({
+    createBuffer: (_channels, length, sampleRate) => {
+      const data = new Float32Array(length);
+      return { length, sampleRate, getChannelData: () => data };
+    }
+  });
+  const birdData = sounds.birds.getChannelData(0);
+  let peak = 0;
+  for (const sample of birdData) {
+    assert.ok(Number.isFinite(sample));
+    peak = Math.max(peak, Math.abs(sample));
+  }
+  assert.ok(peak > .04 && peak < .25);
+  assert.equal(birdData[0], 0);
+  assert.equal(birdData.at(-1), 0);
+
+  const { movement, chunk, sync } = buildingScene(heartwood);
+  const redRock = settlements.find(s => s.id === 'saguaro');
+  for (const site of sites) {
+    movement.travel(site);
+    const day = natureMix(movement, 0, []);
+    const dusk = natureMix(movement, .38, []);
+    const night = natureMix(movement, 1, []);
+    if (site.id === redRock.id) {
+      assert.equal(day.birds, 0, site.name);
+    } else {
+      assert.ok(day.birds > .5, site.name);
+    }
+    assert.equal(dusk.birds, 0, site.name);
+    assert.equal(night.birds, 0, site.name);
+  }
+  for (const stop of desertStops) {
+    movement.travel(stop);
+    assert.equal(natureMix(movement, 0, []).birds, 0, stop.name);
+  }
+  movement.travel(village);
+  sync();
+  const outside = natureMix(movement, 0, []).birds;
+  const home = village.buildings[0];
+  movement.position.set(home.x, home.y + .16, home.z);
+  assert.ok(natureMix(movement, 0, []).birds < outside * .25);
   chunk.dispose();
 });
 
