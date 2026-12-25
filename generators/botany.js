@@ -59,7 +59,7 @@ export function vine(b, x, y, z, length) {
   b.add('bud', 0xffdd74, x, y - length, z, .09, .19, .09, undefined, 'glow');
 }
 
-export function tree(b, { x, z, height, radius, fruit = false, hero = false }) {
+export function tree(b, { x, z, height, radius, fruit = false, hero = false, branches = {} }) {
   const y = hero ? -.85 : ground(x, z);
   const trunk = hero ? 3.55 : height * .047;
   if (!hero && overlapsBuildingPoint(x, y + height * .4, z, trunk + .35)) return;
@@ -93,9 +93,10 @@ export function tree(b, { x, z, height, radius, fruit = false, hero = false }) {
   const count = hero ? 26 : 6;
   let hasCrown = false;
   for (let j = 0; j < count; j++) {
-    const a = j * 2.4 + x, dx = Math.sin(a), dz = Math.cos(a);
-    const h = y + height * (.58 + .38 * j / count);
-    const reach = radius * (1 - .5 * j / count);
+    const custom = branches[j];
+    const a = custom?.angle ?? (j * 2.4 + x), dx = Math.sin(a), dz = Math.cos(a);
+    const h = custom?.height ?? (y + height * (.58 + .38 * j / count));
+    const reach = custom?.reach ?? (radius * (1 - .5 * j / count));
     const start = new Vector3(x, h - height * .23, z);
     const fork = new Vector3(x + dx * reach * .59, h - height * .15, z + dz * reach * .59);
     const tip = new Vector3(x + dx * reach, h, z + dz * reach);

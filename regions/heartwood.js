@@ -7,7 +7,13 @@ import { swarm } from '../generators/life.js';
 import { canopyCouncil, ground, market, settlements, treeHouses, village, windleaf } from '../world/geography.js';
 
 export function build(b) {
-  tree(b, { x: 0, z: -12, height: 35, radius: 14, hero: true });
+  tree(b, {
+    x: 0, z: -12, height: 35, radius: 14, hero: true,
+    branches: {
+      2: { angle: 4.92, height: 20, reach: 15.5 },
+      15: { angle: 3.4, height: 24, reach: 16 }
+    }
+  });
   for (const [x, z, height, radius] of [[-21, 0, 20, 4.5], [-12, -7, 16, 4.5], [11, -8, 16, 3]]) {
     tree(b, { x, z, height, radius });
   }

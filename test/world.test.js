@@ -18,6 +18,7 @@ import { build as moonlight } from '../regions/moonlight.js';
 import { build as lakes } from '../regions/lakes.js';
 import { build as saguaro } from '../regions/saguaro.js';
 import { build as orchard } from '../regions/orchard.js';
+import { build as sun } from '../regions/sun.js';
 import { build as forest } from '../regions/wilds.js';
 import { bank, bounds, canopyCouncil, cell, desertStops, flowerValley, ground, key, moonlightVillage, regions, settlements, SIZE, sites, skyBridges, skyHub, village, market, wilds, windleaf } from '../world/geography.js';
 
@@ -707,6 +708,41 @@ test('the Starlight Hall bridge and its landings stay clear of branches and foli
       assert.ok(!clearance.some(box => box.intersectsBox(bounds)), `${mesh.name} overhangs the bridge`);
     }
   });
+  chunk.dispose();
+});
+
+test('the Sun Garden to Canopy Council bridge passes cleanly between the Great Tree canopies', () => {
+  const { chunk, collisions } = buildingScene(b => {
+    heartwood(b);
+    sun(b);
+  });
+  const start = new Vector3(-13, 27, -20), end = new Vector3(-5.5, 32, -8.5), arch = -.8, width = 2.6;
+  const clearance = [];
+  for (let i = 0; i <= 50; i++) {
+    const t = i / 50;
+    const center = start.clone().lerp(end, t);
+    center.y += arch * Math.sin(Math.PI * t) + 2;
+    clearance.push(new Box3().setFromCenterAndSize(center, new Vector3(width + .5, 4, width + .5)));
+  }
+  const matrix = new Matrix4(), box = new Box3();
+  chunk.root.traverse(mesh => {
+    if (!mesh.isInstancedMesh || !['bough:bark', 'crown:canopy', 'sheet:foliage'].includes(mesh.name)) return;
+    mesh.geometry.computeBoundingBox();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      box.copy(mesh.geometry.boundingBox).applyMatrix4(matrix);
+      assert.ok(!clearance.some(c => c.intersectsBox(box)), `${mesh.name} intersects the Sun Garden bridge`);
+    }
+  });
+  let feet = start.y;
+  for (let i = 0; i <= 160; i++) {
+    const t = 1 - Math.abs(80 - i) / 80;
+    const x = start.x + (end.x - start.x) * t, z = start.z + (end.z - start.z) * t;
+    const y = collisions.floor(x, z, feet);
+    assert.ok(Math.abs(y - feet) < .42, `step at ${x}, ${z}`);
+    assert.ok(!collisions.blocked(x, y, z), `blocked at ${x}, ${z}`);
+    feet = y;
+  }
   chunk.dispose();
 });
 
