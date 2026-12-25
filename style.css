@@ -114,6 +114,17 @@ kbd { font: 600 12px "Segoe UI",sans-serif; border: 1px solid #fffff566; border-
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 #map-collapse:hover { background: #1c4e48f5; }
+#map-compass {
+  position: absolute; top: 39px; right: 11px; z-index: 1;
+  width: 23px; height: 23px; min-height: 23px; padding: 0; border-radius: 50%;
+  background: #103733ef; color: var(--gold); border: 1px solid #ffe4a180;
+  box-shadow: 0 2px 8px #041d1a88;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+#map-compass:hover { background: #1c4e48f5; }
+#map-compass svg { width: 17px; height: 17px; stroke: none; transform: rotate(var(--heading, 0rad)); }
+#map-compass[data-aligned=false] { border-color: var(--gold); }
+#minimap[aria-expanded=true] ~ #map-compass { top: 36px; right: 8px; }
 #map-panel[data-side=right]:not(.collapsed) #map-collapse { left: auto; right: 7px; }
 #map-panel[data-side=right] #map-collapse svg { transform: scaleX(-1); }
 #map-collapse svg { width: 16px; height: 16px; }
@@ -251,6 +262,13 @@ html.mobile #stop.pressed, html.mobile #stop:active {
 }
 html.mobile #riding:not([data-cart="true"]) { display: none !important; }
 html.mobile #map-panel:not(.collapsed) #map-collapse { width: 32px; height: 32px; min-height: 32px; }
+html.mobile #map-panel:not(.collapsed) #map-compass {
+  width: 28px; height: 28px; min-height: 28px; top: 39px; right: 8.5px;
+}
+html.mobile #map-panel:not(.collapsed) #minimap[aria-expanded=true] ~ #map-compass {
+  top: 36px; right: 5.5px;
+}
+html.mobile #map-panel:not(.collapsed) #map-compass svg { width: 20px; height: 20px; }
 html.mobile #map-panel:not(.collapsed):has(#minimap[aria-expanded=false]) {
   bottom: min(calc(245px + env(safe-area-inset-bottom, 0px)), 100vh - var(--size) - 72px);
 }

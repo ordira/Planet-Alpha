@@ -204,6 +204,28 @@ export class Movement {
     return this.seatView;
   }
 
+  headingYaw() {
+    const focus = this.interactions.focused;
+    const seat = this.seatedCamera();
+    if (seat) return seat.yaw;
+    if (focus?.eye && focus?.target) {
+      return Math.atan2(focus.eye.x - focus.target.x, focus.eye.z - focus.target.z);
+    }
+    return this.yaw ?? 0;
+  }
+
+  faceNorth() {
+    if (this.ride) this.ride.orbit = true;
+    const seat = this.seatedCamera();
+    if (seat) {
+      seat.yaw = 0;
+      return;
+    }
+    this.interactions.focused = null;
+    this.yaw = 0;
+    this.avatar.root.rotation.y = Math.PI;
+  }
+
   focusHero() {
     if (this.ride) this.ride.orbit = false;
     const seat = this.seatedCamera();

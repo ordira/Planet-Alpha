@@ -352,7 +352,7 @@ function drawTransit(canvas, expanded, route, next, destination) {
   }
 }
 
-export function createMinimap(map, focusWorld, showStation, travelTo) {
+export function createMinimap(map, focusWorld, showStation, travelTo, resetNorth) {
   const panel = map.parentElement;
   const land = map.querySelector('canvas');
   drawLand(land);
@@ -412,6 +412,25 @@ export function createMinimap(map, focusWorld, showStation, travelTo) {
   }
   const zoom = panel.querySelector('#map-zoom');
   const collapse = panel.querySelector('#map-collapse');
+  const compass = panel.querySelector('#map-compass');
+  let heading = 0;
+  function updateHeading(yaw = 0) {
+    heading = Number.isFinite(yaw) ? yaw : 0;
+    if (!compass) return;
+    const normalized = Math.atan2(Math.sin(heading), Math.cos(heading));
+    const angle = Math.abs(normalized) < .001 ? 0 : normalized;
+    compass.style.setProperty('--heading', `${angle}rad`);
+    compass.dataset.aligned = String(Math.abs(angle) < .02);
+  }
+  if (compass) {
+    compass.onpointerdown = e => e.stopPropagation();
+    compass.onclick = e => {
+      e.stopPropagation();
+      resetNorth?.();
+      updateHeading(0);
+      focusWorld();
+    };
+  }
   function setPreset(useLocal) {
     clearPendingTap();
     local = useLocal;
@@ -497,6 +516,7 @@ export function createMinimap(map, focusWorld, showStation, travelTo) {
       if (location) place(location.left, location.top);
       render();
       refreshTransit();
+      updateHeading(heading);
     }
     focusWorld();
   }
@@ -661,7 +681,12 @@ export function createMinimap(map, focusWorld, showStation, travelTo) {
 
   render();
   refreshTransit();
-  return (position, ride) => {
+  updateHeading(0);
+  return (position, ride, yaw) => {
+    if (Number.isFinite(yaw) && yaw !== heading) {
+      heading = yaw;
+      if (!collapsed) updateHeading(heading);
+    }
     if (route !== ride?.route || next !== ride?.legs[0].to || destination !== ride?.legs.at(-1).to) {
       route = ride?.route;
       next = ride?.legs[0].to;

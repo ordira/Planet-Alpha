@@ -85,7 +85,7 @@ async function boot() {
     engine.travel(site).catch(showError);
     focus();
   };
-  const updateMap = createMinimap($('minimap'), focus, showStation, travelTo);
+  const updateMap = createMinimap($('minimap'), focus, showStation, travelTo, () => movement.faceNorth());
   const board = $('board');
   const stop = $('stop');
   const lie = $('lie');
@@ -214,7 +214,7 @@ async function boot() {
     const pos = movement.position;
     const ride = movement.ride;
     updateAudio();
-    updateMap(interactions.focused?.seat ?? pos, ride);
+    updateMap(interactions.focused?.seat ?? pos, ride, movement.headingYaw());
     const distance = ({ at }) => Math.hypot(pos.x - at[0], pos.y - at[1], pos.z - at[2]);
     const site = sites.reduce((a, b) => distance(a) < distance(b) ? a : b);
     if (site !== current) {

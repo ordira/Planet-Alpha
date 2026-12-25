@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PerspectiveCamera, Scene, Vector3 } from 'three';
+import { AssetManager } from '../engine/AssetManager.js';
+import { InteractionManager } from '../engine/InteractionManager.js';
 import { createMinimap, projectPosition, resolveMapTarget, unprojectPosition, zoomAt } from '../engine/Minimap.js';
+import { Movement } from '../engine/Movement.js';
 import { bounds, ground, moonlightVillage, settlements, sites, skyHub, village, windleaf } from '../world/geography.js';
 import { flowerStops, onRing } from '../world/flowerRail.js';
 import { CollisionManager } from '../engine/CollisionManager.js';
@@ -387,4 +392,179 @@ test('enlarged map double-click travels directly to landmarks while single-click
   assert.equal(travelled.length, 1);
   assert.equal(travelled[0].name, skyHub.name);
   assert.equal(map.getAttribute('aria-expanded'), 'false');
+});
+
+test('north compass tracks camera heading, resets view to north without toggling map, and preserves #map-north', t => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const panelStart = html.indexOf('<div id="map-panel">');
+  const panelEnd = html.indexOf('<header>');
+  const panelHtml = html.slice(panelStart, panelEnd);
+  assert.match(panelHtml, /<span id="map-north">N<\/span>/);
+  assert.match(panelHtml, /<\/button>\s*<button id="map-toggle"/);
+  assert.ok(panelHtml.includes('id="map-compass"'));
+  assert.ok(panelHtml.indexOf('id="map-compass"') > panelHtml.indexOf('id="map-collapse"'));
+  assert.ok(panelHtml.indexOf('id="map-compass"') < panelHtml.lastIndexOf('</div>'));
+
+  const makeNode = (extra = {}) => {
+    const classes = new Set();
+    const attrs = new Map();
+    const props = new Map();
+    return {
+      hidden: false,
+      textContent: '',
+      title: '',
+      dataset: {},
+      children: [],
+      offsetWidth: 142,
+      offsetHeight: 142,
+      clientHeight: 142,
+      style: {
+        left: '', right: '', top: '', bottom: '',
+        setProperty(k, v) { props.set(k, v); },
+        getPropertyValue(k) { return props.get(k) ?? ''; }
+      },
+      classList: {
+        add(c) { classes.add(c); },
+        remove(c) { classes.delete(c); },
+        contains(c) { return classes.has(c); },
+        toggle(c, force) {
+          const next = force === undefined ? !classes.has(c) : Boolean(force);
+          if (next) classes.add(c);
+          else classes.delete(c);
+          return next;
+        }
+      },
+      setAttribute(k, v) { attrs.set(k, v); },
+      getAttribute(k) { return attrs.get(k); },
+      append(...items) { this.children.push(...items); },
+      insertBefore(item) { this.children.push(item); },
+      contains(target) { return target === this; },
+      setPointerCapture() {},
+      releasePointerCapture() {},
+      getBoundingClientRect() { return { left: 16, top: 420, width: 142, height: 142 }; },
+      ...extra
+    };
+  };
+  const ctxStub = {
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData() {}, resetTransform() {}, clearRect() {}, translate() {}, scale() {},
+    beginPath() {}, arc() {}, fill() {}, stroke() {}, fillRect() {}, moveTo() {}, lineTo() {},
+    closePath() {}, strokeText() {}, fillText() {}
+  };
+  const land = makeNode({ width: 36, height: 24, getContext: () => ctxStub });
+  const transit = makeNode({ width: 36, height: 24, hidden: false, getContext: () => ctxStub });
+  const dot = makeNode();
+  const coordinates = makeNode({ hidden: true });
+  const restore = makeNode();
+  const layers = makeNode();
+  const legend = makeNode({ hidden: false });
+  const zoom = makeNode();
+  const collapse = makeNode({ offsetHeight: 46 });
+  const compass = makeNode();
+  const panel = makeNode({
+    querySelector(sel) {
+      return {
+        '#map-toggle': layers,
+        '#map-legend': legend,
+        '#map-zoom': zoom,
+        '#map-collapse': collapse,
+        '#map-compass': compass
+      }[sel] ?? null;
+    }
+  });
+  const map = makeNode({
+    parentElement: panel,
+    querySelector(sel) {
+      return { canvas: land, '#map-transit': transit, '#map-player': dot, '#map-coordinates': coordinates, svg: restore }[sel] ?? null;
+    }
+  });
+
+  const prevDoc = globalThis.document, prevWin = globalThis.window;
+  const prevW = globalThis.innerWidth, prevH = globalThis.innerHeight;
+  globalThis.innerWidth = 1024;
+  globalThis.innerHeight = 768;
+  globalThis.document = { createElement: () => makeNode(), querySelector: () => null };
+  globalThis.window = { addEventListener() {} };
+  t.after(() => {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.innerWidth = prevW;
+    globalThis.innerHeight = prevH;
+  });
+
+  let focused = 0, resets = 0;
+  const updateMap = createMinimap(map, () => { focused++; }, () => {}, null, () => { resets++; });
+  assert.equal(compass.style.getPropertyValue('--heading'), '0rad');
+  assert.equal(compass.dataset.aligned, 'true');
+
+  // Rotating camera while standing still still updates the compass needle.
+  updateMap({ x: 0, z: 0 }, null, Math.PI / 2);
+  assert.equal(compass.style.getPropertyValue('--heading'), `${Math.PI / 2}rad`);
+  assert.equal(compass.dataset.aligned, 'false');
+
+  updateMap({ x: 0, z: 0 }, null, -Math.PI / 2);
+  assert.equal(compass.style.getPropertyValue('--heading'), `${-Math.PI / 2}rad`);
+  assert.equal(compass.dataset.aligned, 'false');
+
+  updateMap({ x: 0, z: 0 }, null, Math.PI * 2);
+  assert.equal(compass.style.getPropertyValue('--heading'), '0rad');
+  assert.equal(compass.dataset.aligned, 'true');
+
+  // Heading changes while collapsed sync upon reopening.
+  collapse.onclick({ stopPropagation() {} });
+  updateMap({ x: 0, z: 0 }, null, Math.PI / 4);
+  assert.equal(compass.style.getPropertyValue('--heading'), '0rad');
+  collapse.onclick({ stopPropagation() {} });
+  assert.equal(compass.style.getPropertyValue('--heading'), `${Math.PI / 4}rad`);
+  assert.equal(compass.dataset.aligned, 'false');
+
+  // Clicking compass resets north, focuses world, and does not expand the minimap.
+  let stopped = false;
+  const focusBefore = focused;
+  compass.onclick({ stopPropagation() { stopped = true; } });
+  assert.equal(stopped, true);
+  assert.equal(resets, 1);
+  assert.equal(focused, focusBefore + 1);
+  assert.equal(compass.style.getPropertyValue('--heading'), '0rad');
+  assert.equal(compass.dataset.aligned, 'true');
+  assert.equal(map.getAttribute('aria-expanded'), undefined);
+
+  // Movement.headingYaw() and Movement.faceNorth() behavior across roaming, seated and riding states.
+  const interactions = new InteractionManager();
+  const movement = new Movement(new Scene(), new PerspectiveCamera(), new AssetManager(), new CollisionManager(), interactions);
+  movement.travel({ at: [0, 10, 0], yaw: 0, pitch: 0 });
+  movement.dragView(-150, 0);
+  assert.notEqual(movement.headingYaw(), 0);
+  assert.equal(movement.headingYaw(), movement.yaw);
+
+  movement.faceNorth();
+  assert.equal(movement.yaw, 0);
+  assert.equal(movement.avatar.root.rotation.y, Math.PI);
+  movement.keys.add('KeyW');
+  const startPos = movement.position.clone();
+  for (let i = 0; i < 15; i++) movement.move(1 / 60);
+  assert.ok(movement.position.z < startPos.z);
+  assert.ok(Math.abs(movement.position.x - startPos.x) < 1e-6);
+  movement.keys.clear();
+
+  // Seated state resets seatView.yaw while keeping the explorer seated.
+  const seat = new Vector3(0, 10, 0);
+  interactions.focused = {
+    seat, yaw: 1.2,
+    eye: new Vector3(2, 11, 2),
+    target: new Vector3(0, 10, 0)
+  };
+  assert.ok(Math.abs(movement.headingYaw() - Math.atan2(2, 2)) < 1e-9);
+  movement.faceNorth();
+  assert.equal(interactions.focused.seat, seat);
+  assert.equal(movement.seatView.yaw, 0);
+  assert.equal(movement.headingYaw(), 0);
+
+  // Riding state enables orbit override and aligns yaw north.
+  interactions.focused = null;
+  movement.ride = { orbit: false };
+  movement.yaw = 1.1;
+  movement.faceNorth();
+  assert.equal(movement.ride.orbit, true);
+  assert.equal(movement.yaw, 0);
 });
