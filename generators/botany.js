@@ -97,12 +97,16 @@ export function tree(b, { x, z, height, radius, fruit = false, hero = false, bra
     const a = custom?.angle ?? (j * 2.4 + x), dx = Math.sin(a), dz = Math.cos(a);
     const h = custom?.height ?? (y + height * (.58 + .38 * j / count));
     const reach = custom?.reach ?? (radius * (1 - .5 * j / count));
-    const start = new Vector3(x, h - height * .23, z);
-    const fork = new Vector3(x + dx * reach * .59, h - height * .15, z + dz * reach * .59);
+    const drop = custom?.drop ?? height * .23;
+    const forkDrop = custom?.forkDrop ?? (custom?.drop !== undefined ? drop * .6 : height * .15);
+    const bough = custom?.bough ?? trunk * .61;
+    const twig = custom?.twig ?? (custom?.bough !== undefined ? bough * .7 : trunk * .42);
+    const start = new Vector3(x, h - drop, z);
+    const fork = new Vector3(x + dx * reach * .59, h - forkDrop, z + dz * reach * .59);
     const tip = new Vector3(x + dx * reach, h, z + dz * reach);
-    const branch = new Box3().setFromPoints([start, fork, tip]).expandByScalar(trunk * .61);
-    if (overlapsLightway(branch) || overlapsBuildingSegment(start, fork, trunk * .61)
-        || overlapsBuildingSegment(fork, tip, trunk * .42)) continue;
+    const branch = new Box3().setFromPoints([start, fork, tip]).expandByScalar(bough);
+    if (overlapsLightway(branch) || overlapsBuildingSegment(start, fork, bough)
+        || overlapsBuildingSegment(fork, tip, twig)) continue;
     let leafy = false;
     const r = radius * (hero ? .34 : .69);
     for (let k = 0; k < (hero ? 14 : 4); k++) {
@@ -128,8 +132,8 @@ export function tree(b, { x, z, height, radius, fruit = false, hero = false, bra
     }
     if (!leafy) continue;
     hasCrown = true;
-    b.beam(start, fork, trunk * .61, wood, 'bough', 'bark');
-    b.beam(fork, tip, trunk * .42, wood, 'bough', 'bark');
+    b.beam(start, fork, bough, wood, 'bough', 'bark');
+    b.beam(fork, tip, twig, wood, 'bough', 'bark');
     if (hero || j === 0) vine(b, tip.x, h, tip.z, (hero ? 6 : 2) + Math.sin(a) * 1.7);
   }
   if (hero || hasCrown) addTrunk();

@@ -724,7 +724,8 @@ test('the Sun Garden to Canopy Council bridge passes cleanly between the Great T
     center.y += arch * Math.sin(Math.PI * t) + 2;
     clearance.push(new Box3().setFromCenterAndSize(center, new Vector3(width + .5, 4, width + .5)));
   }
-  const matrix = new Matrix4(), box = new Box3();
+  const matrix = new Matrix4(), box = new Box3(), center = new Vector3();
+  let swCrowns = 0, northCrowns = 0;
   chunk.root.traverse(mesh => {
     if (!mesh.isInstancedMesh || !['bough:bark', 'crown:canopy', 'sheet:foliage'].includes(mesh.name)) return;
     mesh.geometry.computeBoundingBox();
@@ -732,8 +733,15 @@ test('the Sun Garden to Canopy Council bridge passes cleanly between the Great T
       mesh.getMatrixAt(i, matrix);
       box.copy(mesh.geometry.boundingBox).applyMatrix4(matrix);
       assert.ok(!clearance.some(c => c.intersectsBox(box)), `${mesh.name} intersects the Sun Garden bridge`);
+      if (mesh.name === 'crown:canopy') {
+        box.getCenter(center);
+        if (center.x < -5 && center.z > -4 && center.y > 24) swCrowns++;
+        if (center.z < -16 && center.y > 22) northCrowns++;
+      }
     }
   });
+  assert.ok(swCrowns >= 10, `expected lush SW canopy beside bridge, got ${swCrowns}`);
+  assert.ok(northCrowns >= 10, `expected lush north canopy beside bridge, got ${northCrowns}`);
   let feet = start.y;
   for (let i = 0; i <= 160; i++) {
     const t = 1 - Math.abs(80 - i) / 80;

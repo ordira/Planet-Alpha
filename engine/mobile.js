@@ -10,8 +10,8 @@ export const MOBILE_LOAD_DEFAULTS = Object.freeze({
   natureVolume: 40
 });
 
-export function isVillageLightway(route) {
-  return Boolean(route && !route.trunk && !route.cart && (route.loop || /^V\d/i.test(route.id ?? '')));
+export function isCompactLightway(route) {
+  return Boolean(route && !route.trunk && !route.cart && (route.loop || /^[LV]\d/i.test(route.id ?? '')));
 }
 
 export function isMobileDevice(env = globalThis) {
@@ -170,7 +170,7 @@ export class MobileEngine {
     if (!ride) return { visible: false, compact: false, showTrip: false, showStop: false, text: '' };
     const next = ride.legs[0].to, end = ride.legs.at(-1).to;
     const showStop = next !== end;
-    const compact = isVillageLightway(ride.route);
+    const compact = isCompactLightway(ride.route);
     const showTrip = !compact;
     const visible = this.shouldShowRidePrompt(ride) && (showTrip || showStop);
     const text = showTrip ? `${ride.route.id} · Next: ${next.name}${showStop ? ` → ${end.name}` : ''}` : '';

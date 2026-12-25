@@ -11,7 +11,11 @@ export function build(b) {
     x: 0, z: -12, height: 35, radius: 14, hero: true,
     branches: {
       2: { angle: 4.92, height: 20, reach: 15.5 },
-      15: { angle: 3.4, height: 24, reach: 16 }
+      15: { angle: 3.4, height: 24, reach: 16 },
+      18: { angle: 5.585, height: 26.5, reach: 15.5, drop: 4, bough: 1.25 },
+      19: { angle: 1.48, height: 31, reach: 13, drop: 2.6 },
+      20: { angle: 5.85, height: 25, reach: 17, drop: 5.5, bough: 1.25 },
+      24: { angle: 1.13, height: 31, reach: 14, drop: 2.6, bough: 1.25 }
     }
   });
   for (const [x, z, height, radius] of [[-21, 0, 20, 4.5], [-12, -7, 16, 4.5], [11, -8, 16, 3]]) {
