@@ -50,7 +50,7 @@ export class CollisionManager {
         surface = shape;
       }
     }
-    return { y, stepDown: surface?.stepDown ?? .32 };
+    return { y, stepDown: surface?.stepDown ?? .32, surface };
   }
 
   floor(x, z, feet, radius) {

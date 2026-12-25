@@ -42,7 +42,7 @@ async function boot() {
         ? 'Choose a garden or take the full loop. Tap Stop next to get off at the next stop.'
         : 'Choose a garden or take the full loop. Press F to get off at the next stop.'
       : station.code === 'C5' ? 'For the Crystal Flower Cart, walk south to the flower canopy by the market.'
-        : 'Choose a direction and stop. Grab the light to depart.';
+        : 'Choose a direction and stop. Take the light to depart.';
     $('station-info').textContent = nearby === station ? hint
       : `Board at the ${cart ? 'flower canopy' : 'glowing ring'} · ${Math.round(movement.position.distanceTo(station.position))} m away`;
     for (const choice of choices) {
@@ -56,9 +56,9 @@ async function boot() {
         row.className = 'row';
         select.setAttribute('aria-label', section.textContent);
         for (const leg of legs) select.add(new Option(leg.to === station ? `Full loop · ${station.name}` : leg.to.name));
-        const grab = document.createElement('button');
-        grab.textContent = cart ? 'Board' : 'Grab';
-        grab.onclick = () => {
+        const take = document.createElement('button');
+        take.textContent = cart ? 'Board' : 'Take';
+        take.onclick = () => {
           if (!movement.board(choice, select.selectedIndex)) {
             $('station-info').textContent = `Move closer to the ${cart ? 'flower stop' : 'ring'} with a clear path to board.`;
             return;
@@ -68,9 +68,9 @@ async function boot() {
         };
         if (route.trunk) {
           section.classList.add('direct');
-          section.append(grab);
+          section.append(take);
         } else {
-          row.append(select, grab);
+          row.append(select, take);
           section.append(row);
         }
       }

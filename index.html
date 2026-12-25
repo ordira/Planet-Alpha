@@ -13,18 +13,18 @@
     <button id="minimap" class="glass" aria-expanded="false" aria-label="Enlarge map"
       title="Drag to move · Click to enlarge">
       <canvas id="map-land" width="1728" height="1152" aria-hidden="true"></canvas>
-      <canvas id="map-transit" width="1728" height="1152" aria-hidden="true" hidden></canvas>
+      <canvas id="map-transit" width="1728" height="1152" aria-hidden="true"></canvas>
       <span id="map-north">N</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><title>Restore map · Esc</title><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
       <span id="map-player" aria-hidden="true"></span>
       <span id="map-coordinates" hidden></span>
     </button>
-    <button id="map-toggle" aria-pressed="false" aria-controls="map-transit"
+    <button id="map-toggle" aria-pressed="true" aria-controls="map-transit"
       title="Show or hide lightways and stations" aria-label="Lightways and stations">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="17" r="3"/><circle cx="19" cy="7" r="3"/><path d="M8 17h7a2.5 2.5 0 0 0 0-5H9a2.5 2.5 0 0 1 0-5h7"/></svg>
       Lightways
     </button>
-    <div id="map-legend" hidden></div>
+    <div id="map-legend"></div>
     <button id="map-zoom" title="Switch between the full world and your surroundings">Local</button>
     <button id="map-collapse" type="button" aria-label="Collapse map" title="Collapse map">
       <svg class="map-fold" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M16 7l-5 5 5 5"/></svg>

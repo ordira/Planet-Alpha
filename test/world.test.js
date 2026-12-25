@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3, Matrix4, Scene, Vector3, PerspectiveCamera } from 'three';
 import { AssetManager } from '../engine/AssetManager.js';
-import { mapMusic, natureMix } from '../engine/AudioManager.js';
+import { createNature, footstepSurface, mapMusic, natureMix } from '../engine/AudioManager.js';
 import { ChunkManager } from '../engine/ChunkManager.js';
 import { CollisionManager } from '../engine/CollisionManager.js';
 import { InstanceManager } from '../engine/InstanceManager.js';
@@ -147,6 +147,118 @@ test('day has birds without crickets, dusk blends both, night has only crickets,
   const home = village.buildings[0];
   movement.position.set(home.x, home.y + .16, home.z);
   assert.ok(natureMix(movement, 0, []).birds < outside * .25);
+  chunk.dispose();
+});
+
+test('footsteps stay light, follow actual stepping speed, rustle softly on grass and splash on water', () => {
+  const { movement, chunk, collisions, sync } = buildingScene(b => {
+    heartwood(b);
+    lakes(b);
+  });
+  const surfaceAt = (x, z, feet = 8) => {
+    movement.position.set(x, collisions.floor(x, z, feet), z);
+    sync();
+    return footstepSurface(movement);
+  };
+  assert.equal(surfaceAt(-35, 6), 'grass');
+  assert.equal(surfaceAt(23, 31), 'grass');
+  assert.equal(surfaceAt(39, 9), 'grass');
+  assert.equal(surfaceAt(308, -80), 'grass');
+  assert.equal(surfaceAt(5.9, 16, .2), 'water');
+  assert.equal(surfaceAt(255, 255, .2), 'water');
+  movement.position.set(280, 22, 287.8);
+  assert.equal(footstepSurface(movement), 'water');
+  assert.equal(surfaceAt(5, 18, 4), 'ground');
+  assert.equal(surfaceAt(-14, 6.4, 5), 'ground');
+  assert.equal(surfaceAt(-7, 18, 3), 'ground');
+  assert.equal(surfaceAt(-290, 290, 8), 'ground');
+
+  const played = [], loops = [];
+  const context = {
+    currentTime: 0,
+    createBuffer: (_ch, length, sampleRate) => {
+      const data = new Float32Array(length);
+      return { length, sampleRate, getChannelData: () => data };
+    },
+    createGain() {
+      const node = {
+        gain: { value: 1, setTargetAtTime(v) { this.value = v; } },
+        connect(dest) { node.dest = dest; }
+      };
+      return node;
+    },
+    createBufferSource() {
+      const src = {
+        buffer: null,
+        loop: false,
+        playbackRate: { value: 1, setTargetAtTime(v) { this.value = v; } },
+        connect(dest) { src.dest = dest; },
+        start() {
+          if (src.loop) loops.push(src);
+          else played.push({ buffer: src.buffer, rate: src.playbackRate.value, gain: src.dest.gain.value });
+        }
+      };
+      return src;
+    }
+  };
+  const sounds = makeSounds(context);
+  for (const group of Object.values(sounds.steps)) {
+    assert.equal(group.length, 3);
+    for (const buf of group) {
+      const peak = Math.max(...buf.getChannelData(0).map(Math.abs));
+      assert.ok(peak > .03 && peak < .22);
+    }
+  }
+  const wingPeak = Math.max(...sounds.flight.getChannelData(0).map(Math.abs));
+  assert.ok(wingPeak > .05 && wingPeak < .25);
+
+  const updateNature = createNature(context, {});
+  const loaded = { loaded: new Map([['0,0', chunk]]) };
+  const measureWalk = (x, z, feet, setup) => {
+    played.length = 0;
+    movement.travel({ at: [x, collisions.floor(x, z, feet), z], yaw: 0, pitch: 0 });
+    movement.flying = false;
+    movement.keys.clear();
+    movement.stick = { x: 0, z: 0 };
+    setup();
+    updateNature({ movement, assets, chunks: loaded });
+    for (let i = 0; i < 120; i++) {
+      movement.update(1 / 60, i / 60);
+      updateNature({ movement, assets, chunks: loaded });
+    }
+    return [...played];
+  };
+
+  const idle = measureWalk(-35, 6, 4, () => {});
+  assert.equal(idle.length, 0);
+
+  const creepGrass = measureWalk(-35, 6, 4, () => { movement.stick = { x: 0, z: -.35 }; });
+  const walkGrass = measureWalk(-35, 6, 4, () => { movement.keys.add('KeyW'); });
+  const runGrass = measureWalk(-35, 6, 4, () => { movement.keys.add('KeyW'); movement.keys.add('ShiftLeft'); });
+  assert.ok(creepGrass.length > 0 && walkGrass.length > creepGrass.length && runGrass.length > walkGrass.length);
+  assert.ok(runGrass.at(-1).gain > walkGrass.at(-1).gain && walkGrass.at(-1).gain > creepGrass.at(-1).gain);
+
+  const walkPath = measureWalk(-14, 9, 5, () => { movement.keys.add('KeyW'); });
+  assert.ok(walkGrass.at(-1).gain < walkPath.at(-1).gain);
+
+  const walkWater = measureWalk(255, 255, .2, () => { movement.keys.add('KeyW'); });
+  assert.ok(walkWater.length >= 4);
+  const matchesPool = (pool, sample) => pool.some(b =>
+    b.length === sample.length && b.getChannelData(0).every((v, i) => v === sample.getChannelData(0)[i]));
+  assert.ok(matchesPool(sounds.steps.grass, walkGrass[0].buffer));
+  assert.ok(matchesPool(sounds.steps.ground, walkPath[0].buffer));
+  assert.ok(matchesPool(sounds.steps.water, walkWater[0].buffer));
+
+  movement.travel({ at: [0, 20, 0], yaw: 0, pitch: 0 });
+  updateNature({ movement, assets, chunks: loaded });
+  const hoverWingRate = loops.find(s => s.buffer.length === sounds.flight.length).playbackRate.value;
+  const hoverMix = natureMix(movement, 0, []);
+  movement.velocity.set(0, 0, -6);
+  updateNature({ movement, assets, chunks: loaded });
+  const fastWingRate = loops.find(s => s.buffer.length === sounds.flight.length).playbackRate.value;
+  const fastMix = natureMix(movement, 0, []);
+  assert.ok(fastMix.flight <= .42 && fastMix.flight > hoverMix.flight);
+  assert.ok(fastWingRate > hoverWingRate);
   chunk.dispose();
 });
 

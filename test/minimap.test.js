@@ -115,11 +115,12 @@ test('2D minimap collapses to the nearest phone edge and reopens with synced pla
     };
   };
 
-  const ctxStub = {
+  let transitClears = 0;
+  const makeCtx = onClear => ({
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     putImageData() {},
     resetTransform() {},
-    clearRect() {},
+    clearRect() { onClear?.(); },
     translate() {},
     scale() {},
     beginPath() {},
@@ -132,14 +133,14 @@ test('2D minimap collapses to the nearest phone edge and reopens with synced pla
     closePath() {},
     strokeText() {},
     fillText() {}
-  };
-  const land = makeNode({ width: 36, height: 24, getContext: () => ctxStub });
-  const transit = makeNode({ width: 36, height: 24, hidden: true, getContext: () => ctxStub });
+  });
+  const land = makeNode({ width: 36, height: 24, getContext: () => makeCtx() });
+  const transit = makeNode({ width: 36, height: 24, hidden: false, getContext: () => makeCtx(() => { transitClears++; }) });
   const dot = makeNode();
   const coordinates = makeNode({ hidden: true });
   const restore = makeNode();
   const layers = makeNode();
-  const legend = makeNode({ hidden: true });
+  const legend = makeNode({ hidden: false });
   const zoom = makeNode();
   const collapse = makeNode({ offsetHeight: 46 });
   const panel = makeNode({
@@ -172,6 +173,19 @@ test('2D minimap collapses to the nearest phone edge and reopens with synced pla
 
   let focused = 0;
   const updateMap = createMinimap(map, () => { focused++; }, () => {});
+  assert.equal(transit.hidden, false);
+  assert.equal(legend.hidden, false);
+  assert.equal(layers.getAttribute('aria-pressed'), 'true');
+  assert.equal(transitClears, 1);
+
+  layers.onclick();
+  assert.equal(transit.hidden, true);
+  assert.equal(legend.hidden, true);
+  assert.equal(layers.getAttribute('aria-pressed'), 'false');
+  layers.onclick();
+  assert.equal(transit.hidden, false);
+  assert.equal(layers.getAttribute('aria-pressed'), 'true');
+  assert.equal(transitClears, 2);
 
   // Default collapse tucks the map to the left edge of the phone.
   collapse.onclick({ stopPropagation() {} });

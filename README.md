@@ -37,9 +37,9 @@ or another HTTP server. Opening the HTML directly from disk is not supported.
   Zoom all the way out to recenter the full world edge to edge. Panning stops at the world edges.
   After panning or zooming, the view stays put as you move. Switching presets resets the view.
   Use the top-right map icon or press Escape to restore its previous position.
-- **Lightways** toggles the routes and stations over the existing map (off by default).
+- **Lightways** toggles the routes and stations over the existing map (on by default).
   Tap a station on the enlarged map to inspect it. Near a station, click the glowing ring,
-  choose **Lightway**, or press F when prompted. Pick a direction and destination, then **Grab**.
+  choose **Lightway**, or press F when prompted. Pick a direction and destination, then **Take**.
   The ride follows the current automatically. F stops at the next station; Space or **Release**
   switches to free flight. Arrival restores walking. See the [Chinese transit design](zh/transportation.md).
 - Purple **C** tubes run nonstop between hubs only. Choose the destination code:

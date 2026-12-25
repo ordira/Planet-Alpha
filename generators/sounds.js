@@ -60,11 +60,6 @@ export function makeSounds(context) {
     }
   }
 
-  let rush = 0;
-  const flight = buffer(2.8, t => {
-    rush += .24 * (noise() - rush);
-    return rush * (.06 + .55 * (.5 + .5 * Math.cos(t * tau / .7)) ** 4);
-  });
   let air = 0;
   const lightway = buffer(6, t => {
     air += .09 * (noise() - air);
@@ -73,13 +68,85 @@ export function makeSounds(context) {
       + .023 * Math.sin(t * tau * 330 - wave) + .014 * wave * Math.sin(t * tau * 660);
   });
 
-  let gravel = 0;
-  const step = buffer(.22, t => {
-    gravel += .48 * (noise() - gravel);
-    const heel = Math.sin(tau * (115 - t * 230) * t) * Math.exp(-37 * t);
-    const scuff = Math.exp(-22 * t) + .42 * Math.exp(-65 * Math.abs(t - .075));
-    return .34 * heel + .53 * gravel * scuff;
+  let whoosh1 = 0, whoosh2 = 0, plume1 = 0, plume2 = 0;
+  const flight = buffer(2.8, t => {
+    const n = noise();
+    const phase = t * tau / .7;
+    const down = Math.max(0, Math.sin(phase)) ** 2.2;
+    const up = Math.max(0, -Math.sin(phase - .35)) ** 3.6;
+    const cut = .035 + .19 * down + .08 * up;
+    whoosh1 += cut * (n - whoosh1);
+    whoosh2 += cut * (whoosh1 - whoosh2);
+    plume1 += .28 * (n - whoosh1 - plume1);
+    plume2 += .24 * (plume1 - plume2);
+    return whoosh2 * (.38 * down + .09 * up) + plume2 * (.048 * down ** 1.6 + .025 * up);
   });
+
+  const steps = {
+    ground: Array.from({ length: 3 }, () => {
+      let low = 0, mid1 = 0, mid2 = 0;
+      const tone = 118 + 16 * rand(), crisp = .28 + .08 * rand();
+      return buffer(.15, t => {
+        const n = noise();
+        low += .11 * (n - low);
+        mid1 += crisp * (n - low * .75 - mid1);
+        mid2 += .34 * (mid1 - mid2);
+        const onset = Math.min(1, t * 220);
+        const tap = Math.sin(tau * (tone - t * 175) * t) * Math.exp(-48 * t);
+        const roll = Math.exp(-34 * t) + .32 * Math.exp(-85 * Math.abs(t - .052));
+        return onset * (.075 * tap + .21 * mid2 * roll);
+      });
+    }),
+    grass: Array.from({ length: 3 }, () => {
+      let low = 0, leaf1 = 0, leaf2 = 0, stalk = 0;
+      const peakAt = .038 + .014 * rand();
+      return buffer(.19, t => {
+        const n = noise();
+        const sweep = .26 + .28 * Math.sin(Math.PI * Math.min(1, t / .16));
+        low += .15 * (n - low);
+        leaf1 += sweep * (n - low - leaf1);
+        leaf2 += .44 * (leaf1 - leaf2);
+        if (rand() < .035) stalk = (.06 + .08 * rand()) * (rand() > .5 ? 1 : -1);
+        stalk *= .88;
+        const brush = (Math.sin(Math.PI * Math.min(1, t / .175)) ** 1.3 * Math.exp(-6.5 * Math.max(0, t - peakAt)))
+          + .24 * Math.exp(-75 * Math.abs(t - .095));
+        const turf = Math.sin(tau * (82 - t * 120) * t) * Math.exp(-55 * t);
+        return .018 * turf + (.16 * leaf2 + .35 * stalk) * brush;
+      });
+    }),
+    water: Array.from({ length: 3 }, () => {
+      let low = 0, sheet1 = 0, sheet2 = 0, fine = 0, bead = 0;
+      const drops = Array.from({ length: 7 }, (_, i) => ({
+        at: .014 + i * .026 + .018 * rand(),
+        hz: 1150 + 1650 * rand(),
+        amp: .012 + .018 * rand(),
+        phase: 0
+      }));
+      return buffer(.26, t => {
+        const n = noise();
+        if (rand() < .16 * Math.exp(-7 * t)) bead = (.45 + .55 * rand()) * n;
+        bead *= .84;
+        const splash = .55 * n + .95 * bead;
+        const cut = .48 - .31 * Math.min(1, t / .24);
+        low += .08 * (splash - low);
+        sheet1 += cut * (splash - low - sheet1);
+        sheet2 += cut * (sheet1 - sheet2);
+        fine += .62 * (splash - sheet1 - fine);
+        const slap = Math.sin(tau * (240 - t * 420) * t) * Math.exp(-58 * t);
+        const spray = Math.min(1, t * 180) * (.72 * Math.exp(-17 * t) + .42 * Math.exp(-42 * Math.abs(t - .048)));
+        let trickle = 0;
+        for (const d of drops) {
+          const dt = t - d.at;
+          if (dt > 0 && dt < .014) {
+            d.phase += tau * d.hz / rate;
+            d.hz *= 1.0018;
+            trickle += d.amp * Math.sin(Math.PI * dt / .014) * Math.sin(d.phase);
+          }
+        }
+        return .038 * slap + (.19 * sheet2 + .075 * fine * Math.exp(-28 * t)) * spray + trickle;
+      });
+    })
+  };
 
   const birds = buffer(19, () => 0);
   const song = birds.getChannelData(0);
@@ -113,5 +180,5 @@ export function makeSounds(context) {
       }
     }
   }
-  return { step, wind, water, fire, crickets, birds, flight, lightway };
+  return { step: steps.ground[0], steps, wind, water, fire, crickets, birds, flight, lightway };
 }

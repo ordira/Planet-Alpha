@@ -348,6 +348,8 @@ export function createMinimap(map, focusWorld, showStation) {
   function refreshTransit() {
     if (!transit.hidden) drawTransit(transit, expanded, route, next, destination);
   }
+  legend.hidden = transit.hidden;
+  layers.setAttribute('aria-pressed', String(!transit.hidden));
   layers.onclick = () => {
     legend.hidden = transit.hidden = !transit.hidden;
     layers.setAttribute('aria-pressed', String(!transit.hidden));
@@ -539,6 +541,7 @@ export function createMinimap(map, focusWorld, showStation) {
   }
 
   render();
+  refreshTransit();
   return (position, ride) => {
     if (route !== ride?.route || next !== ride?.legs[0].to || destination !== ride?.legs.at(-1).to) {
       route = ride?.route;

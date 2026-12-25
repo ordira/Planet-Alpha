@@ -30,6 +30,7 @@ export class Movement {
     this.avatar.adapt(this.position.x, this.position.z);
     this.velocity.setScalar(0);
     this.fallSpeed = 0;
+    this.stride = 0;
     this.yaw = yaw;
     this.pitch = pitch;
     this.distance = this.zoom = 6;
@@ -62,6 +63,7 @@ export class Movement {
     if (approach.getPoints(32).some(p => this.collisions.blocked(...p))) return false;
     this.velocity.setScalar(0);
     this.fallSpeed = 0;
+    this.stride = 0;
     this.flying = true;
     this.ride = { route, legs: legs.slice(0, destination + 1), elapsed: 0, approach };
     return true;
@@ -249,7 +251,7 @@ export class Movement {
     const p = this.position;
     const step = Math.hypot(p.x - oldX, p.z - oldZ);
     this.avatar.adapt(p.x, p.z);
-    this.stride += step * 4;
+    this.stride += step * 2.05;
     const swing = this.flying ? 0 : Math.sin(this.stride) * Math.min(.83, step / Math.max(.001, dt * 4));
     this.avatar.root.position.copy(p);
     const onCart = this.ride?.seated > .5;

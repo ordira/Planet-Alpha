@@ -1,6 +1,6 @@
 import { MathUtils } from 'three';
 import { makeSounds } from '../generators/sounds.js';
-import { bank, desert, FLIGHT_CEILING, ground, moonSquare, tau, valleyDistance, wetland } from '../world/land.js';
+import { bank, desert, FLIGHT_CEILING, ground, moonSquare, path, trackRadius, valleyDistance, wetland } from '../world/land.js';
 
 const forest = new URL('../asset/bgm/DragonMaster-Twilight tranquite.mp3', import.meta.url).href;
 const moon = new URL('../asset/bgm/DragonMaster-Sunlight on the Rainbow Waterfall.mp3', import.meta.url).href;
@@ -24,7 +24,7 @@ export function natureMix(movement, night, chunks) {
   const outside = collisions.indoors(p) ? .16 : 1;
   const altitude = MathUtils.smoothstep(y - Math.max(0, ground(x, z)), 1, 19);
   const speed = Math.min(1, velocity.length() / 6);
-  const flight = flying && !ride && !interactions.focused ? .16 + .84 * speed : 0;
+  const flight = flying && !ride && !interactions.focused ? .13 + .28 * speed : 0;
   const lightway = ride && !ride.route.cart ? (ride.route.trunk ? 1 : .75) : 0;
   const shore = Math.hypot(Math.max(0, bank(x, z)), y);
   const day = 1 - MathUtils.smoothstep(night, .15, .85);
@@ -48,6 +48,21 @@ export function natureMix(movement, night, chunks) {
   return mix;
 }
 
+export function footstepSurface({ position: { x, y, z }, collisions }) {
+  for (const [cx, cy] of [[248, 26], [280, 22], [312, 28]]) {
+    if (Math.abs(y - cy) < .25 && ((x - cx) / 3.4) ** 2 + ((z - 287.8) / 2.6) ** 2 <= 1) return 'water';
+  }
+  const support = collisions.support?.(x, z, y);
+  const onStructure = support ? Boolean(support.surface) : y > Math.max(0, ground(x, z)) + .08;
+  if (onStructure) return 'ground';
+  if (ground(x, z) <= .06 || bank(x, z) <= .08) return 'water';
+  if (desert(x, z) > .45 || path(x, z) < 1.25 || bank(x, z) < .85
+      || (valleyDistance(x, z) < 48 && Math.abs(valleyDistance(x, z) - trackRadius) < 1.6)) {
+    return 'ground';
+  }
+  return 'grass';
+}
+
 function gain(context, output) {
   const node = context.createGain();
   node.gain.value = 0;
@@ -55,15 +70,16 @@ function gain(context, output) {
   return node;
 }
 
-function createNature(context, output) {
-  const { step, ...loops } = makeSounds(context);
-  const levels = {};
+export function createNature(context, output) {
+  const { step: _legacyStep, steps, ...loops } = makeSounds(context);
+  const levels = {}, sources = {};
   for (const [name, buffer] of Object.entries(loops)) {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
     const level = gain(context, output);
     levels[name] = level.gain;
+    sources[name] = source;
     source.connect(level);
     source.start();
   }
@@ -73,17 +89,27 @@ function createNature(context, output) {
     for (const name in levels) {
       levels[name].setTargetAtTime(mix[name], context.currentTime, name === 'flight' ? .1 : .28);
     }
+    const airSpeed = Math.min(1, movement.velocity.length() / 6);
+    sources.flight.playbackRate.setTargetAtTime(.94 + .18 * airSpeed, context.currentTime, .12);
     const { velocity, stride } = movement;
+    const phase = Math.floor((stride + Math.PI / 2) / Math.PI);
     if (movement.flying || movement.fallSpeed || movement.ride || movement.interactions.focused
-        || Math.hypot(velocity.x, velocity.z) < .25) {
-      lastStep = undefined;
-    } else if (lastStep === undefined || stride - lastStep >= tau) {
+        || lastStep === undefined || phase < lastStep) {
+      lastStep = phase;
+    } else if (phase > lastStep) {
+      lastStep = phase;
+      const kind = footstepSurface(movement);
+      const pool = steps[kind];
+      const pace = Math.min(1, Math.hypot(velocity.x, velocity.z) / 6);
       const source = context.createBufferSource();
-      source.buffer = step;
-      source.playbackRate.value = .87 + Math.random() * .26;
-      source.connect(output);
+      source.buffer = pool[phase % pool.length];
+      source.playbackRate.value = (phase & 1 ? 1.03 : .97) * (.92 + .18 * pace);
+      const level = context.createGain();
+      level.gain.value = kind === 'grass' ? .31 + .34 * pace
+        : kind === 'water' ? .56 + .58 * pace : .42 + .5 * pace;
+      source.connect(level);
+      level.connect(output);
       source.start();
-      lastStep = stride;
     }
   };
 }
