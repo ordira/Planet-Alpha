@@ -10,6 +10,10 @@ export const MOBILE_LOAD_DEFAULTS = Object.freeze({
   natureVolume: 40
 });
 
+export function isVillageLightway(route) {
+  return Boolean(route && !route.trunk && !route.cart && (route.loop || /^V\d/i.test(route.id ?? '')));
+}
+
 export function isMobileDevice(env = globalThis) {
   const nav = env?.navigator;
   if (nav?.userAgentData?.mobile === true) return true;
@@ -160,6 +164,17 @@ export class MobileEngine {
   shouldShowRidePrompt(ride) {
     if (!ride) return false;
     return !this.active || Boolean(ride.route?.cart);
+  }
+
+  ridePromptState(ride) {
+    if (!ride) return { visible: false, compact: false, showTrip: false, showStop: false, text: '' };
+    const next = ride.legs[0].to, end = ride.legs.at(-1).to;
+    const showStop = next !== end;
+    const compact = isVillageLightway(ride.route);
+    const showTrip = !compact;
+    const visible = this.shouldShowRidePrompt(ride) && (showTrip || showStop);
+    const text = showTrip ? `${ride.route.id} · Next: ${next.name}${showStop ? ` → ${end.name}` : ''}` : '';
+    return { visible, compact, showTrip, showStop, text };
   }
 
   get loadDefaults() {

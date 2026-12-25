@@ -6,7 +6,7 @@ import { bindAudio, bindChannel, bindToggle, createMusic, createSilentWavDataUrl
 import { CollisionManager } from '../engine/CollisionManager.js';
 import { InteractionManager } from '../engine/InteractionManager.js';
 import { Movement } from '../engine/Movement.js';
-import { MOBILE_LOAD_DEFAULTS, MobileEngine, isMobileDevice } from '../engine/mobile.js';
+import { MOBILE_LOAD_DEFAULTS, MobileEngine, isMobileDevice, isVillageLightway } from '../engine/mobile.js';
 import { flowerValley, moonlightVillage, settlements, skyHub, village } from '../world/geography.js';
 
 const assets = new AssetManager();
@@ -307,6 +307,59 @@ test('Lightway flight hides the riding banner on mobile while keeping Flower Car
   assert.equal(desktop.mobile.shouldShowRidePrompt(lightwayRide), true);
   assert.equal(desktop.mobile.shouldShowRidePrompt(cartRide), true);
   env.setCoarse(true);
+});
+
+test('village lightway rides show only compact Stop next prompt and hide banner on final leg', () => {
+  assert.equal(isVillageLightway({ id: 'V1', loop: true }), true);
+  assert.equal(isVillageLightway({ id: 'V2', loop: true }), true);
+  assert.equal(isVillageLightway({ id: 'V4', loop: false }), true);
+  assert.equal(isVillageLightway({ id: 'C1', trunk: true }), false);
+  assert.equal(isVillageLightway({ id: 'L1', loop: false }), false);
+  assert.equal(isVillageLightway({ id: 'Flower Cart', cart: true }), false);
+
+  const desktop = createHarness({
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+    platform: 'Win32',
+    coarse: false
+  });
+  const mobile = createHarness();
+
+  const villageMulti = {
+    route: { id: 'V2', loop: true, trunk: false, cart: false },
+    legs: [{ to: { name: 'Mushroom Village' } }, { to: { name: 'Toadstool Nook' } }]
+  };
+  const villageFinal = {
+    route: villageMulti.route,
+    legs: [{ to: { name: 'Toadstool Nook' } }]
+  };
+  const regionalMulti = {
+    route: { id: 'L2', loop: false, trunk: false, cart: false },
+    legs: [{ to: { name: 'Sun Garden' } }, { to: { name: 'Starlight Hall' } }]
+  };
+  const cartMulti = {
+    route: { id: 'Flower Cart', loop: false, trunk: false, cart: true },
+    legs: [{ to: { name: 'Rose Garden' } }, { to: { name: 'Iris Garden' } }]
+  };
+
+  assert.deepEqual(desktop.mobile.ridePromptState(villageMulti), {
+    visible: true, compact: true, showTrip: false, showStop: true, text: ''
+  });
+  assert.deepEqual(desktop.mobile.ridePromptState(villageFinal), {
+    visible: false, compact: true, showTrip: false, showStop: false, text: ''
+  });
+  assert.deepEqual(desktop.mobile.ridePromptState(regionalMulti), {
+    visible: true, compact: false, showTrip: true, showStop: true, text: 'L2 · Next: Sun Garden → Starlight Hall'
+  });
+  assert.deepEqual(desktop.mobile.ridePromptState(cartMulti), {
+    visible: true, compact: false, showTrip: true, showStop: true, text: 'Flower Cart · Next: Rose Garden → Iris Garden'
+  });
+
+  assert.deepEqual(mobile.mobile.ridePromptState(villageMulti), {
+    visible: false, compact: true, showTrip: false, showStop: true, text: ''
+  });
+  assert.deepEqual(mobile.mobile.ridePromptState(cartMulti), {
+    visible: true, compact: false, showTrip: true, showStop: true, text: 'Flower Cart · Next: Rose Garden → Iris Garden'
+  });
 });
 
 test('mobile load defaults set Medium graphics, 16% map music and 40% nature sound', () => {

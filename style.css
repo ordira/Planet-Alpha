@@ -41,18 +41,19 @@ button[aria-pressed="true"], nav button[aria-current="true"] { background: var(-
 #motion:disabled { opacity: .55; cursor: default; }
 #travel svg:last-child { width: 16px; }
 #travel[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
-#tips { position: absolute; left: 50%; transform: translateX(-50%); font-size: 13px; font-weight: 500; white-space: nowrap; }
+#tips { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); gap: 8px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 #tips span { background: ivory; width: 3px; height: 3px; border-radius: 50%; }
-kbd { font: 600 12px "Segoe UI",sans-serif; border: 1px solid #fffff566; border-radius: 5px; padding: 3px 6px; }
+kbd { font: 600 11px "Segoe UI",sans-serif; border: 1px solid #fffff566; border-radius: 5px; padding: 1px 5px; }
 #actions {
-  position: fixed; bottom: 17%; left: 50%; transform: translateX(-50%);
-  display: grid; justify-items: center; gap: 6px; font-size: 14px; white-space: nowrap;
+  position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%);
+  display: grid; justify-items: center; gap: 4px; font-size: 13px; white-space: nowrap;
   z-index: 2; pointer-events: none;
 }
 #actions > * { pointer-events: auto; }
 #board { color: var(--gold); }
-#riding { padding: 6px 14px; text-align: center; font-size: 13px; white-space: normal; width: min(95vw, 340px); }
-#stop { color: var(--gold); min-height: 36px; margin: auto; }
+#riding { padding: 4px 12px; text-align: center; font-size: 12px; white-space: normal; width: min(95vw, 300px); }
+#riding[data-compact="true"] { width: auto; padding: 2px 6px; }
+#stop { color: var(--gold); min-height: 28px; padding: 0 12px; font-size: 12.5px; margin: auto; }
 #departures section { border-left: 3px solid var(--route); padding-left: 12px; margin-top: 16px; font-size: 13px; }
 #departures .row { margin-top: 5px; }
 #departures .direct { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -246,7 +247,10 @@ html.mobile #lie.pressed, html.mobile #lie:active,
 html.mobile #stop.pressed, html.mobile #stop:active {
   background: var(--gold); color: #143f38; transform: scale(.96);
 }
-@media (max-width: 850px) { #tips { display: none; } }
+@media (max-width: 850px) {
+  #tips { display: none; }
+  #actions { bottom: 72px; }
+}
 @media (max-width: 540px) {
   #map-panel:not(.collapsed):has(#minimap[aria-expanded=false]) { --size: 142px; bottom: min(210px, 100vh - var(--size) - 8px); }
   #map-panel.collapsed { bottom: min(258px, 100vh - 126px); }
