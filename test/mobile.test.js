@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Scene } from 'three';
 import { AssetManager } from '../engine/AssetManager.js';
-import { bindChannel, createMusic } from '../engine/AudioManager.js';
+import { bindAudio, bindChannel, bindToggle, createMusic, createSilentWavDataUrl } from '../engine/AudioManager.js';
 import { CollisionManager } from '../engine/CollisionManager.js';
 import { InteractionManager } from '../engine/InteractionManager.js';
 import { Movement } from '../engine/Movement.js';
@@ -462,4 +462,232 @@ test('Web Audio city BGM switcher plays across all regions without per-track ges
   // Cleanup active fade-out timers so the test exits immediately.
   music(null);
   await new Promise(r => setTimeout(r, 280));
+});
+
+test('createSilentWavDataUrl produces valid silent mono 8-bit PCM WAV data URI', () => {
+  const url = createSilentWavDataUrl();
+  assert.ok(url.startsWith('data:audio/wav;base64,'));
+  assert.equal(createSilentWavDataUrl(), url);
+  const bytes = Buffer.from(url.slice('data:audio/wav;base64,'.length), 'base64');
+  assert.equal(bytes.length, 44 + 8000);
+  assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(bytes.toString('ascii', 8, 12), 'WAVE');
+  assert.equal(bytes.toString('ascii', 12, 16), 'fmt ');
+  assert.equal(bytes.toString('ascii', 36, 40), 'data');
+  assert.equal(bytes.readUInt16LE(20), 1);
+  assert.equal(bytes.readUInt16LE(22), 1);
+  assert.equal(bytes.readUInt32LE(24), 8000);
+  assert.equal(bytes.readUInt16LE(34), 8);
+  assert.equal(bytes[44], 0x80);
+  assert.equal(bytes[bytes.length - 1], 0x80);
+});
+
+test('bindToggle defaults to true, persists on/off in storage, and handles missing element safely', () => {
+  const store = new Map();
+  const storage = {
+    getItem: k => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v)
+  };
+  const missingDoc = { getElementById: () => null };
+  assert.equal(bindToggle('background-audio', () => {}, true, missingDoc, storage)(), true);
+
+  const el = { checked: false, onchange: null };
+  const doc = { getElementById: id => (id === 'background-audio' ? el : null) };
+  const seen = [];
+  const getter = bindToggle('background-audio', v => seen.push(v), true, doc, storage);
+  assert.equal(getter(), true);
+  assert.equal(el.checked, true);
+
+  el.checked = false;
+  el.onchange();
+  assert.equal(getter(), false);
+  assert.equal(store.get('planet-alpha:background-audio'), 'off');
+  assert.deepEqual(seen, [false]);
+
+  const reloadedSeen = [];
+  const getterAfterReload = bindToggle('background-audio', v => reloadedSeen.push(v), true, doc, storage);
+  assert.equal(getterAfterReload(), false);
+  assert.equal(el.checked, false);
+
+  el.checked = true;
+  el.onchange();
+  assert.equal(store.get('planet-alpha:background-audio'), 'on');
+  assert.deepEqual(reloadedSeen, [true]);
+});
+
+function createAudioHarness({ backgroundDefault = true } = {}) {
+  const store = new Map();
+  if (!backgroundDefault) store.set('planet-alpha:background-audio', 'off');
+  const storage = {
+    getItem: k => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v)
+  };
+  const elements = {
+    music: { checked: true, onchange: null },
+    'music-volume': { value: '16', nextElementSibling: { value: '16%' }, oninput: null },
+    nature: { checked: true, onchange: null },
+    'nature-volume': { value: '40', nextElementSibling: { value: '40%' }, oninput: null },
+    'background-audio': { checked: backgroundDefault, onchange: null },
+    'audio-error': { hidden: true, textContent: '' }
+  };
+  const doc = { ...createEventTarget(), hidden: false, getElementById: id => elements[id] ?? null };
+  const win = createEventTarget();
+  const actionHandlers = new Map();
+  const nav = {
+    mediaSession: {
+      playbackState: 'none',
+      metadata: null,
+      setActionHandler(name, fn) { actionHandlers.set(name, fn); }
+    }
+  };
+  const keepalives = [];
+  class FakeAudio {
+    constructor(src) {
+      this.src = src;
+      this.loop = false;
+      this.playsInline = false;
+      this.preload = '';
+      this.volume = 0;
+      this.muted = true;
+      this.paused = true;
+      this.attrs = {};
+      this.playCalls = 0;
+      this.pauseCalls = 0;
+      keepalives.push(this);
+    }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    play() {
+      this.playCalls++;
+      this.paused = false;
+      return Promise.resolve();
+    }
+    pause() {
+      this.pauseCalls++;
+      this.paused = true;
+    }
+  }
+  const contexts = [];
+  class FakeAudioContext {
+    constructor() {
+      this.state = 'suspended';
+      this.currentTime = 0;
+      this.destination = {};
+      this.suspendCalls = 0;
+      this.resumeCalls = 0;
+      this.target = createEventTarget();
+      contexts.push(this);
+    }
+    addEventListener(type, fn) { this.target.addEventListener(type, fn); }
+    createGain() {
+      return { gain: { value: 0, setTargetAtTime(v) { this.value = v; } }, connect() {} };
+    }
+    createBuffer() { return {}; }
+    createBufferSource() { return { buffer: null, connect() {}, start() {} }; }
+    resume() {
+      this.resumeCalls++;
+      this.state = 'running';
+      this.target.dispatch('statechange');
+      return Promise.resolve();
+    }
+    suspend() {
+      this.suspendCalls++;
+      this.state = 'suspended';
+      this.target.dispatch('statechange');
+      return Promise.resolve();
+    }
+  }
+  const musicCalls = [];
+  const engine = { movement: { position: { x: village.at[0], y: village.at[1], z: village.at[2] } } };
+  const update = bindAudio(engine, {
+    doc,
+    win,
+    nav,
+    storage,
+    AudioCtx: FakeAudioContext,
+    AudioElement: FakeAudio,
+    musicFactory: () => (pos, forceRetry) => { musicCalls.push({ pos, forceRetry }); },
+    natureFactory: () => () => {}
+  });
+  return { elements, doc, win, nav, actionHandlers, keepalives, contexts, musicCalls, update };
+}
+
+test('bindAudio keeps audio playing when screen dims with background-audio enabled and suspends when disabled', async () => {
+  const h = createAudioHarness();
+  h.win.dispatch('click');
+  await Promise.resolve();
+
+  assert.equal(h.contexts.length, 1);
+  assert.equal(h.contexts[0].state, 'running');
+  assert.equal(h.keepalives.length, 1);
+  const keepalive = h.keepalives[0];
+  assert.equal(keepalive.loop, true);
+  assert.equal(keepalive.playsInline, true);
+  assert.equal(keepalive.volume, 1);
+  assert.equal(keepalive.muted, false);
+  assert.equal(keepalive.paused, false);
+  assert.equal(keepalive.attrs.playsinline, '');
+  assert.equal(h.nav.mediaSession.playbackState, 'playing');
+  assert.equal(h.nav.mediaSession.metadata.title, 'Twilight Tranquility');
+
+  // Hide page (phone screen dims/locks) while background-audio is enabled -> stays running.
+  const callsBeforeHide = h.musicCalls.length;
+  h.doc.hidden = true;
+  h.doc.dispatch('visibilitychange');
+  assert.equal(h.contexts[0].suspendCalls, 0);
+  assert.equal(keepalive.paused, false);
+  assert.equal(h.musicCalls.slice(callsBeforeHide).some(c => c.pos === null), false);
+
+  // Toggle background-audio off -> pauses keepalive immediately; next hide suspends context and stops music.
+  h.elements['background-audio'].checked = false;
+  h.elements['background-audio'].onchange();
+  assert.equal(keepalive.paused, true);
+
+  h.doc.dispatch('visibilitychange');
+  await Promise.resolve();
+  assert.equal(h.contexts[0].suspendCalls, 1);
+  assert.equal(h.musicCalls.at(-1).pos, null);
+  assert.equal(h.nav.mediaSession.playbackState, 'paused');
+
+  // Returning visible resumes context and music.
+  h.doc.hidden = false;
+  h.doc.dispatch('visibilitychange');
+  await Promise.resolve();
+  assert.equal(h.contexts[0].state, 'running');
+  assert.ok(h.musicCalls.at(-1).pos);
+});
+
+test('bindAudio supports mediaSession pause/play handlers and pauses keepalive when both channels are muted', async () => {
+  const h = createAudioHarness();
+  h.win.dispatch('click');
+  await Promise.resolve();
+
+  const keepalive = h.keepalives[0];
+  assert.equal(keepalive.paused, false);
+  assert.equal(h.nav.mediaSession.playbackState, 'playing');
+
+  // Lock-screen pause handler stops music, suspends context, pauses keepalive.
+  h.actionHandlers.get('pause')();
+  await Promise.resolve();
+  assert.equal(h.contexts[0].suspendCalls, 1);
+  assert.equal(h.musicCalls.at(-1).pos, null);
+  assert.equal(keepalive.paused, true);
+  assert.equal(h.nav.mediaSession.playbackState, 'paused');
+
+  // Lock-screen play handler resumes context, keepalive and playbackState.
+  h.actionHandlers.get('play')();
+  await Promise.resolve();
+  assert.equal(h.contexts[0].state, 'running');
+  assert.equal(keepalive.paused, false);
+  assert.equal(h.nav.mediaSession.playbackState, 'playing');
+
+  // Muting both channels pauses keepalive and marks mediaSession paused.
+  h.elements.music.checked = false;
+  h.elements.music.onchange({ target: h.elements.music });
+  assert.equal(keepalive.paused, false);
+  assert.equal(h.nav.mediaSession.metadata.title, 'Nature & motion');
+
+  h.elements.nature.checked = false;
+  h.elements.nature.onchange({ target: h.elements.nature });
+  assert.equal(keepalive.paused, true);
+  assert.equal(h.nav.mediaSession.playbackState, 'paused');
 });

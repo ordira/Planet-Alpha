@@ -8,6 +8,48 @@ const valley = new URL('../asset/bgm/Peach Blossom Valley.mp3', import.meta.url)
 const sands = new URL('../asset/bgm/Saguaro Village.mp3', import.meta.url).href;
 const lakes = new URL('../asset/bgm/CrystalWorld.mp3', import.meta.url).href;
 
+const TRACK_TITLES = new Map([
+  [forest, 'Twilight Tranquility'],
+  [moon, 'Sunlight on the Rainbow Waterfall'],
+  [valley, 'Peach Blossom Valley'],
+  [sands, 'Saguaro Village'],
+  [lakes, 'Crystal World']
+]);
+
+let cachedSilentWavUrl = null;
+
+export function createSilentWavDataUrl(sampleRate = 8000, seconds = 1) {
+  if (sampleRate === 8000 && seconds === 1 && cachedSilentWavUrl) return cachedSilentWavUrl;
+  const dataSize = Math.max(1, Math.round(sampleRate * seconds));
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+  const writeAscii = (offset, text) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  writeAscii(36, 'data');
+  view.setUint32(40, dataSize, true);
+  new Uint8Array(buffer, 44).fill(0x80);
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  const url = `data:audio/wav;base64,${btoa(binary)}`;
+  if (sampleRate === 8000 && seconds === 1) cachedSilentWavUrl = url;
+  return url;
+}
+
 export function mapMusic({ x, z }, current) {
   // Overlap the boundaries so small movements cannot keep restarting a fade.
   if (valleyDistance(x, z) < (current === valley ? 53 : 48)) return valley;
@@ -282,54 +324,211 @@ export function bindChannel(id, change, presetVolume, doc = document, storage = 
   return volume;
 }
 
-export function bindAudio(engine, { musicPreset, naturePreset } = {}) {
-  let context, music, nature, updateMusic, updateNature, errorSource;
+export function bindToggle(id, change, defaultChecked = true, doc = document, storage = globalThis.localStorage) {
+  const toggle = doc.getElementById(id);
+  if (!toggle) return () => defaultChecked;
+  const key = `planet-alpha:${id}`;
+  try {
+    const saved = storage?.getItem(key);
+    toggle.checked = saved === 'on' ? true : saved === 'off' ? false : defaultChecked;
+  } catch (error) {
+    console.warn('Could not read toggle setting', error);
+    toggle.checked = defaultChecked;
+  }
+  toggle.onchange = () => {
+    const checked = Boolean(toggle.checked);
+    change(checked);
+    try {
+      storage?.setItem(key, checked ? 'on' : 'off');
+    } catch (error) {
+      console.warn('Could not save toggle setting', error);
+    }
+  };
+  return () => Boolean(toggle.checked);
+}
+
+export function bindAudio(engine, {
+  musicPreset,
+  naturePreset,
+  doc = document,
+  win = window,
+  nav = globalThis.navigator,
+  storage = globalThis.localStorage,
+  AudioCtx,
+  AudioElement = globalThis.Audio,
+  musicFactory = createMusic,
+  natureFactory = createNature
+} = {}) {
+  let context, music, nature, updateMusic, updateNature, errorSource, keepalive;
+  let pausedByMediaSession = false;
+  let lastTrackUrl = null;
+  let lastMediaTitle = null;
+  let retryingResume = false;
+  let mediaActionsBound = false;
+
   function report(name, error) {
     console.error(name, error);
     errorSource = name;
-    const message = document.getElementById('audio-error');
-    message.textContent = `${name} unavailable: ${error.message}`;
-    message.hidden = false;
+    const message = doc.getElementById('audio-error');
+    if (message) {
+      message.textContent = `${name} unavailable: ${error.message}`;
+      message.hidden = false;
+    }
   }
   function clear(name) {
     if (errorSource && name && errorSource !== name) return;
     errorSource = null;
-    const message = document.getElementById('audio-error');
+    const message = doc.getElementById('audio-error');
     if (message) message.hidden = true;
   }
+  function hasActiveAudio() {
+    return Boolean(musicVolume() || natureVolume());
+  }
+  function pauseKeepalive() {
+    if (keepalive && !keepalive.paused) keepalive.pause();
+  }
+  function ensureKeepalive() {
+    if (keepalive || typeof AudioElement !== 'function') return keepalive;
+    try {
+      const el = new AudioElement(createSilentWavDataUrl());
+      el.loop = true;
+      el.playsInline = true;
+      el.preload = 'auto';
+      el.volume = 1;
+      el.muted = false;
+      el.setAttribute?.('playsinline', '');
+      keepalive = el;
+    } catch (error) {
+      console.warn('Could not initialize background audio keepalive', error);
+    }
+    return keepalive;
+  }
+  function syncKeepalive({ fromGesture = false } = {}) {
+    const wantKeepalive = backgroundAudio() && !pausedByMediaSession && hasActiveAudio()
+      && (fromGesture || context?.state === 'running');
+    if (!wantKeepalive) {
+      pauseKeepalive();
+      return;
+    }
+    const el = ensureKeepalive();
+    if (el && el.paused) {
+      Promise.resolve(el.play()).catch(() => {});
+    }
+  }
+  function syncMediaSession() {
+    const mediaSession = nav?.mediaSession;
+    if (!mediaSession) return;
+    const playing = context?.state === 'running' && !pausedByMediaSession && hasActiveAudio();
+    try {
+      mediaSession.playbackState = playing ? 'playing' : 'paused';
+    } catch {}
+    let title;
+    if (musicVolume()) {
+      lastTrackUrl = mapMusic(engine.movement.position, lastTrackUrl);
+      title = TRACK_TITLES.get(lastTrackUrl) ?? 'Planet Alpha';
+    } else if (natureVolume()) {
+      title = 'Nature & motion';
+    } else {
+      title = 'Planet Alpha';
+    }
+    if (title !== lastMediaTitle) {
+      lastMediaTitle = title;
+      const info = { title, artist: 'Planet Alpha', album: 'Planet Alpha' };
+      try {
+        mediaSession.metadata = typeof globalThis.MediaMetadata === 'function'
+          ? new globalThis.MediaMetadata(info)
+          : info;
+      } catch {}
+    }
+  }
+  function bindMediaActions() {
+    const mediaSession = nav?.mediaSession;
+    if (mediaActionsBound || !mediaSession?.setActionHandler) return;
+    mediaActionsBound = true;
+    try {
+      mediaSession.setActionHandler('pause', () => {
+        pausedByMediaSession = true;
+        updateMusic?.(null);
+        context?.suspend?.().catch(() => {});
+        pauseKeepalive();
+        syncMediaSession();
+      });
+      mediaSession.setActionHandler('play', () => {
+        pausedByMediaSession = false;
+        retryingResume = false;
+        start();
+        syncKeepalive({ fromGesture: true });
+        syncMediaSession();
+      });
+    } catch {}
+  }
+
   const musicVolume = bindChannel('music', value => {
     if (music && context) music.gain.setTargetAtTime(value, context.currentTime, .035);
     updateMusic?.(value ? engine.movement.position : null, Boolean(value));
-  }, musicPreset);
+    syncKeepalive({ fromGesture: true });
+    syncMediaSession();
+  }, musicPreset, doc, storage);
   const natureVolume = bindChannel('nature', value => {
     if (nature && context) nature.gain.setTargetAtTime(value, context.currentTime, .035);
-  }, naturePreset);
+    syncKeepalive({ fromGesture: true });
+    syncMediaSession();
+  }, naturePreset, doc, storage);
+  const backgroundAudio = bindToggle('background-audio', enabled => {
+    if (enabled) syncKeepalive({ fromGesture: true });
+    else pauseKeepalive();
+    syncMediaSession();
+  }, true, doc, storage);
+
   function update() {
     if (context?.state !== 'running' || !updateNature) return;
-    if (musicVolume()) updateMusic(engine.movement.position);
+    if (musicVolume() && !pausedByMediaSession) updateMusic(engine.movement.position);
     updateNature(engine);
+    syncMediaSession();
   }
   function start(event) {
     if (event?.type === 'pointerdown' && event.pointerType && event.pointerType !== 'mouse') return;
+    if (event) {
+      pausedByMediaSession = false;
+      retryingResume = false;
+    }
+    bindMediaActions();
     if (context?.state === 'running') {
-      if (musicVolume()) updateMusic?.(engine.movement.position, Boolean(event));
+      syncKeepalive({ fromGesture: Boolean(event) });
+      syncMediaSession();
+      if (!pausedByMediaSession && musicVolume()) updateMusic?.(engine.movement.position, Boolean(event));
       return;
     }
     if (!context) {
-      const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
+      const ResolvedCtx = AudioCtx ?? globalThis.AudioContext ?? globalThis.webkitAudioContext;
       try {
-        context = new AudioCtx();
+        context = new ResolvedCtx();
         music = gain(context, context.destination);
         nature = gain(context, context.destination);
         music.gain.value = musicVolume();
         nature.gain.value = natureVolume();
-        updateMusic = createMusic(context, music, report, { clear });
-        updateNature = createNature(context, nature);
+        updateMusic = musicFactory(context, music, report, { clear });
+        updateNature = natureFactory(context, nature);
+        context.addEventListener?.('statechange', () => {
+          if (context.state === 'running') {
+            retryingResume = false;
+            syncKeepalive();
+            syncMediaSession();
+            if (!pausedByMediaSession && musicVolume() && (!doc.hidden || backgroundAudio())) {
+              updateMusic?.(engine.movement.position, false);
+            }
+          } else if (doc.hidden && backgroundAudio() && !pausedByMediaSession && hasActiveAudio()
+              && (context.state === 'suspended' || context.state === 'interrupted') && !retryingResume) {
+            retryingResume = true;
+            context.resume().catch(() => {});
+          }
+        });
       } catch (error) {
         report('Audio', error);
         return;
       }
     }
+    syncKeepalive({ fromGesture: Boolean(event) });
     if (event && context.state !== 'running') {
       try {
         const silent = context.createBufferSource();
@@ -341,23 +540,40 @@ export function bindAudio(engine, { musicPreset, naturePreset } = {}) {
     if (context.state !== 'running') {
       context.resume().then(() => {
         clear('Audio');
-        if (!document.hidden && musicVolume()) updateMusic?.(engine.movement.position, true);
+        syncKeepalive();
+        syncMediaSession();
+        if ((!doc.hidden || backgroundAudio()) && !pausedByMediaSession && musicVolume()) {
+          updateMusic?.(engine.movement.position, true);
+        }
       }).catch(error => {
         if (event) report('Audio', error);
       });
+    } else {
+      syncMediaSession();
     }
-    if (musicVolume()) updateMusic?.(engine.movement.position, Boolean(event));
+    if (!pausedByMediaSession && musicVolume()) updateMusic?.(engine.movement.position, Boolean(event));
   }
   const gestureOptions = { capture: true, passive: true };
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
-    window.addEventListener(type, start, gestureOptions);
+    win.addEventListener(type, start, gestureOptions);
   }
-  document.addEventListener('visibilitychange', () => {
+  doc.addEventListener('visibilitychange', () => {
     if (!context) return;
-    if (document.hidden) {
+    if (doc.hidden) {
+      if (backgroundAudio() && !pausedByMediaSession && hasActiveAudio()) {
+        syncKeepalive();
+        if (context.state !== 'running') context.resume().catch(() => {});
+        syncMediaSession();
+        return;
+      }
       updateMusic?.(null);
       context.suspend().catch(() => {});
-    } else start();
+      pauseKeepalive();
+      syncMediaSession();
+    } else {
+      retryingResume = false;
+      if (!pausedByMediaSession) start();
+    }
   });
   return update;
 }
