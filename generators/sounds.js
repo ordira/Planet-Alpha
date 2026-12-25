@@ -60,12 +60,13 @@ export function makeSounds(context) {
     }
   }
 
-  let air = 0;
+  let air1 = 0, air2 = 0;
   const lightway = buffer(6, t => {
-    air += .09 * (noise() - air);
+    air1 += .08 * (noise() - air1);
+    air2 += .07 * (air1 - air2);
     const wave = Math.sin(t * tau * 7 / 6);
-    return .43 * air + .045 * Math.sin(t * tau * 110 + wave)
-      + .023 * Math.sin(t * tau * 330 - wave) + .014 * wave * Math.sin(t * tau * 660);
+    return .28 * air2 + .028 * Math.sin(t * tau * 110 + wave)
+      + .015 * Math.sin(t * tau * 330 - wave) + .009 * wave * Math.sin(t * tau * 660);
   });
 
   let whoosh1 = 0, whoosh2 = 0, plume1 = 0, plume2 = 0;

@@ -94,9 +94,16 @@ test('night brings out crickets and a lightway ride replaces the sound of wings'
   assert.ok(rising.wind > day.wind);
   assert.equal(rising.lightway, 0);
   movement.ride = { route: { trunk: true } };
-  const ride = natureMix(movement, 1, []);
-  assert.equal(ride.flight, 0);
-  assert.ok(ride.lightway > 0);
+  movement.position.y = 35;
+  const tubeRide = natureMix(movement, 1, []);
+  assert.equal(tubeRide.flight, 0);
+  assert.ok(tubeRide.lightway > 0 && tubeRide.lightway <= .5);
+  movement.ride = { route: { trunk: false } };
+  const railRide = natureMix(movement, 1, []);
+  assert.ok(railRide.lightway > 0 && railRide.lightway < tubeRide.lightway);
+  movement.ride = null;
+  const highFlight = natureMix(movement, 1, []);
+  assert.ok(tubeRide.wind < highFlight.wind && railRide.wind < highFlight.wind);
   chunk.dispose();
 });
 

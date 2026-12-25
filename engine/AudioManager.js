@@ -25,14 +25,15 @@ export function natureMix(movement, night, chunks) {
   const altitude = MathUtils.smoothstep(y - Math.max(0, ground(x, z)), 1, 19);
   const speed = Math.min(1, velocity.length() / 6);
   const flight = flying && !ride && !interactions.focused ? .22 + .56 * speed : 0;
-  const lightway = ride && !ride.route.cart ? (ride.route.trunk ? 1 : .75) : 0;
+  const ridingLight = Boolean(ride && !ride.route.cart);
+  const lightway = ridingLight ? (ride.route.trunk ? .45 : .34) : 0;
   const shore = Math.hypot(Math.max(0, bank(x, z)), y);
   const day = 1 - MathUtils.smoothstep(night, .15, .85);
   const evening = MathUtils.smoothstep(night, .05, .68);
   const lush = 1 - MathUtils.smoothstep(desert(x, z), .15, .5);
   const mix = {
-    wind: outside * (.24 + .44 * altitude + .31 * flight + .45 * lightway),
-    birds: outside * day * lush * (1 - .4 * MathUtils.smoothstep(y, 34, FLIGHT_CEILING)) * (1 - .4 * lightway),
+    wind: outside * (.24 + .44 * altitude * (ridingLight ? .28 : 1) + .31 * flight + .08 * lightway),
+    birds: outside * day * lush * (1 - .4 * MathUtils.smoothstep(y, 34, FLIGHT_CEILING)) * (1 - .25 * lightway),
     crickets: outside * evening * (1 - altitude) * (1 - .8 * desert(x, z)),
     water: .8 * (1 - MathUtils.smoothstep(shore, 1, 11)),
     fire: 0, flight, lightway
