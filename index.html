@@ -49,10 +49,10 @@
       </button>
     </div>
   </header>
-  <div class="touch" id="stick"><span></span></div>
-  <div class="touch" id="vertical">
-    <button data-key="KeyQ" aria-label="Ascend">↑</button>
-    <button data-key="KeyE" aria-label="Descend">↓</button>
+  <div class="touch" id="stick" role="application" aria-label="Movement joystick" hidden><span></span></div>
+  <div class="touch" id="vertical" hidden>
+    <button type="button" data-vertical="up" data-key="KeyQ" aria-label="Fly up">↑</button>
+    <button type="button" data-vertical="down" data-key="KeyE" aria-label="Descend and land">↓</button>
   </div>
   <div id="actions">
     <button class="glass" id="action" hidden></button>
@@ -118,7 +118,7 @@
     <p>Toggle Lightways on the map. Switch between World and Local and tap a station for details. Purple C tubes connect hubs directly; yellow L lines link major landmarks; blue and green V loops serve villages.</p>
     <p>At C5 Flower Fairy Valley, walk south to the Flower Market canopy. Press F to board the crystal flower cart for one garden or the full loop. F stops at the next garden.</p>
     <p>Near a glowing ring, click it or use Lightway to pick a destination. F requests the next stop while riding; Space releases you into flight.</p>
-    <p>Choose a destination in the lower left. On touch screens, use the thumbstick to move and pinch to zoom.</p>
+    <p>Choose a destination in the lower left. On phones and iPads, use the thumbstick to move, ↑ / ↓ to fly and land (descending to the ground switches to walking), tap prompts directly to interact, and drag or pinch to look and zoom.</p>
   </dialog>
   <div id="loading" role="status">Growing the forest…</div>
   <script type="module" src="/main.js"></script>

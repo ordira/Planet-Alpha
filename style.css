@@ -46,7 +46,9 @@ kbd { font: 600 12px "Segoe UI",sans-serif; border: 1px solid #fffff566; border-
 #actions {
   position: fixed; bottom: 17%; left: 50%; transform: translateX(-50%);
   display: grid; justify-items: center; gap: 6px; font-size: 14px; white-space: nowrap;
+  z-index: 2; pointer-events: none;
 }
+#actions > * { pointer-events: auto; }
 #board { color: var(--gold); }
 #riding { padding: 6px 14px; text-align: center; font-size: 13px; white-space: normal; width: min(95vw, 340px); }
 #stop { color: var(--gold); min-height: 36px; margin: auto; }
@@ -157,13 +159,46 @@ dl { display: grid; grid-template-columns: auto auto; gap: 12px; font-size: 14px
 dt { color: var(--gold); }
 dd { margin: 0; }
 p { font-size: 13px; line-height: 1.6; color: #cce6de; }
-.touch { display: none; position: fixed; bottom: 105px; touch-action: none; }
-#stick { left: 24px; background: #17443c66; border: 1px solid #fff8; border-radius: 50%; width: 96px; height: 96px; place-items: center; }
-#stick span { width: 36px; height: 36px; background: #fffbdcbd; border-radius: 50%; }
-#vertical { right: 24px; gap: 8px; font-size: 24px; }
-@media (pointer: coarse) {
-  .touch { display: grid; }
-  #tips, kbd { display: none; }
+.touch {
+  display: none; position: fixed; bottom: calc(105px + env(safe-area-inset-bottom, 0px));
+  touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; z-index: 1;
+}
+#stick {
+  left: calc(24px + env(safe-area-inset-left, 0px));
+  background: radial-gradient(circle, #17443c44 0%, #102e329e 100%);
+  border: 1.5px solid #ffffe766; border-radius: 50%; width: 112px; height: 112px; place-items: center;
+  box-shadow: 0 6px 20px #0621244d;
+}
+#stick.active { border-color: var(--gold); box-shadow: 0 0 0 2px #ffe4a144, 0 6px 20px #06212466; }
+#stick span {
+  width: 42px; height: 42px; background: #fffbdcd6; border-radius: 50%;
+  box-shadow: 0 2px 10px #08272566; pointer-events: none; transition: background .12s;
+}
+#stick.active span { background: var(--gold); }
+#vertical {
+  right: calc(24px + env(safe-area-inset-right, 0px));
+  gap: 10px; font-size: 24px;
+}
+#vertical button {
+  width: 56px; height: 56px; min-height: 56px; border-radius: 50%;
+  touch-action: none; -webkit-tap-highlight-color: transparent;
+  transition: transform .1s, background .12s, border-color .12s;
+}
+#vertical button.active {
+  background: var(--gold); color: #143f38; border-color: var(--gold); transform: scale(.94);
+}
+#vertical button:disabled { opacity: .35; cursor: default; }
+html.mobile .touch { display: grid; }
+html.mobile #tips, html.mobile kbd { display: none; }
+html.mobile #action, html.mobile #board, html.mobile #stop {
+  border-color: #ffe4a1a6; min-height: 48px; padding: 0 20px;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: transform .08s, background .12s;
+}
+html.mobile #action.pressed, html.mobile #action:active,
+html.mobile #board.pressed, html.mobile #board:active,
+html.mobile #stop.pressed, html.mobile #stop:active {
+  background: var(--gold); color: #143f38; transform: scale(.96);
 }
 @media (max-width: 850px) { #tips { display: none; } }
 @media (max-width: 540px) {
@@ -177,9 +212,26 @@ p { font-size: 13px; line-height: 1.6; color: #cce6de; }
   h1 { font-size: 22px; }
   #motion kbd { display: none; }
 }
-@media (pointer: coarse) {
-  #map-panel:has([aria-expanded=false]) { bottom: min(325px, 100vh - var(--size) - 8px); }
-  #actions { bottom: 210px; }
+html.mobile #map-panel:has([aria-expanded=false]) {
+  bottom: min(calc(245px + env(safe-area-inset-bottom, 0px)), 100vh - var(--size) - 72px);
+}
+html.mobile #actions {
+  bottom: calc(130px + env(safe-area-inset-bottom, 0px));
+  max-width: calc(100vw - 320px);
+}
+html.mobile #action, html.mobile #board {
+  max-width: 100%; white-space: normal; text-align: center; line-height: 1.25; padding: 8px 18px;
+}
+@media (max-width: 540px) {
+  html.mobile #actions { bottom: calc(228px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 32px); }
+}
+@media (max-height: 500px) {
+  html.mobile .touch { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+  html.mobile #stick { width: 96px; height: 96px; }
+  html.mobile #stick span { width: 36px; height: 36px; }
+  html.mobile #vertical button { width: 48px; height: 48px; min-height: 48px; }
+  html.mobile #map-panel:has([aria-expanded=false]) { --size: 112px; top: 66px; bottom: auto; }
+  html.mobile #actions { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 270px); }
 }
 @media (max-height: 480px) {
   #map-panel:has([aria-expanded=false]) { --size: 132px; }

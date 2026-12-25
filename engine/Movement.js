@@ -279,7 +279,7 @@ export class Movement {
     this.camera.lookAt(aim);
   }
 
-  bind(canvas, stick, activate, toggle) {
+  bind(canvas, activate, toggle) {
     window.addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
       if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return;
@@ -302,7 +302,7 @@ export class Movement {
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, e);
     };
-    canvas.onlostpointercapture = e => pointers.delete(e.pointerId);
+    canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => pointers.delete(e.pointerId);
     canvas.onpointermove = e => {
       const prev = pointers.get(e.pointerId);
       if (!prev) return;
@@ -311,28 +311,5 @@ export class Movement {
       if (span) this.zoomView((span - pinch()) * .035);
       else this.dragView(e.clientX - prev.clientX, e.clientY - prev.clientY);
     };
-    stick.onpointerdown = e => {
-      stick.setPointerCapture(e.pointerId);
-      stick.onpointermove(e);
-    };
-    stick.onpointermove = e => {
-      if (!stick.hasPointerCapture(e.pointerId)) return;
-      const rect = stick.getBoundingClientRect();
-      const x = e.clientX - rect.x - rect.width / 2, z = e.clientY - rect.y - rect.height / 2;
-      const r = Math.max(32, Math.hypot(x, z));
-      this.stick = { x: x / r, z: z / r };
-      stick.firstElementChild.style.transform = `translate(${32 * x / r}px,${32 * z / r}px)`;
-    };
-    stick.onlostpointercapture = () => {
-      this.stick = { x: 0, z: 0 };
-      stick.firstElementChild.style.transform = '';
-    };
-    for (const button of document.querySelectorAll('[data-key]')) {
-      button.onpointerdown = e => {
-        button.setPointerCapture(e.pointerId);
-        this.keys.add(button.dataset.key);
-      };
-      button.onlostpointercapture = () => this.keys.delete(button.dataset.key);
-    }
   }
 }

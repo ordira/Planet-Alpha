@@ -2,6 +2,7 @@ import { Raycaster, Sphere } from 'three';
 import { GameEngine } from './engine/GameEngine.js';
 import { bindAudio } from './engine/AudioManager.js';
 import { createMinimap } from './engine/Minimap.js';
+import { MobileEngine } from './engine/mobile.js';
 import { sites } from './world/geography.js';
 import { departures } from './world/lightways.js';
 
@@ -19,7 +20,10 @@ async function boot() {
   const { movement, interactions, lighting } = engine;
   const updateAudio = bindAudio(engine);
   const places = $('places'), action = $('action'), quality = $('quality');
-  const focus = () => $('world').focus();
+  let mobile;
+  const focus = () => {
+    if (!mobile?.active) $('world').focus({ preventScroll: true });
+  };
   const stationDialog = $('station');
   stationDialog.onclose = focus;
   stationDialog.onkeydown = e => {
@@ -34,7 +38,10 @@ async function boot() {
     const list = $('departures');
     list.replaceChildren();
     const cart = station.kind === 'cart';
-    const hint = cart ? 'Choose a garden or take the full loop. Press F to get off at the next stop.'
+    const hint = cart
+      ? mobile?.active
+        ? 'Choose a garden or take the full loop. Tap Stop next to get off at the next stop.'
+        : 'Choose a garden or take the full loop. Press F to get off at the next stop.'
       : station.code === 'C5' ? 'For the Crystal Flower Cart, walk south to the flower canopy by the market.'
         : 'Choose a direction and stop. Grab the light to depart.';
     $('station-info').textContent = nearby === station ? hint
@@ -71,26 +78,30 @@ async function boot() {
       list.append(section);
     }
     movement.keys.clear();
+    mobile?.resetControls();
     stationDialog.showModal();
   }
   const updateMap = createMinimap($('minimap'), focus, showStation);
   const board = $('board');
-  board.onclick = () => {
+  const stop = $('stop');
+  const openBoard = () => {
     const station = movement.nearbyStation();
     if (station) showStation(station);
   };
-  $('stop').onclick = () => {
+  const stopNext = () => {
     if (movement.ride) movement.ride.legs.length = 1;
     focus();
   };
+  board.onclick = openBoard;
+  stop.onclick = stopNext;
   const fixture = station => {
     if (station && station.position.distanceTo(movement.position) < 1.1) return null;
     return interactions.nearest(movement.position);
   };
   const activate = () => {
-    if (movement.ride) return $('stop').click();
+    if (movement.ride) return stopNext();
     const station = movement.nearbyStation();
-    if (station && !fixture(station)) return board.click();
+    if (station && !fixture(station)) return openBoard();
     interactions.activate(movement.position);
     focus();
   };
@@ -137,10 +148,23 @@ async function boot() {
   $('settings').onclick = () => {
     menu(false);
     movement.keys.clear();
+    mobile?.resetControls();
     $('options').showModal();
   };
   $('options').onclose = focus;
-  if (matchMedia('(pointer: coarse)').matches) quality.value = 'low';
+  mobile = new MobileEngine({
+    movement,
+    interactions,
+    stick: $('stick'),
+    vertical: $('vertical'),
+    action,
+    board,
+    stop,
+    onAction: activate,
+    onBoard: openBoard,
+    onStop: stopNext
+  });
+  if (mobile.active) quality.value = 'low';
   engine.quality = quality.value;
   quality.onchange = () => {
     engine.quality = quality.value;
@@ -153,13 +177,14 @@ async function boot() {
       focus();
     };
   }
-  movement.bind($('world'), $('stick'), activate, toggle);
+  movement.bind($('world'), activate, toggle);
   $('motion').onclick = toggle;
   action.onclick = activate;
   await engine.travel(sites[0]);
   loading.textContent = 'Lighting the canopy…';
   let current, prompt, flying, seated, riding, boarding, trip;
   await engine.start(() => {
+    mobile.update();
     const pos = movement.position;
     const ride = movement.ride;
     updateAudio();
@@ -182,8 +207,6 @@ async function boot() {
       $('motion').querySelector('span').textContent = ride ? 'Release' : flying ? 'Flying' : 'Walking';
       $('motion').title = ride ? 'Release into flight (Space)' : 'Toggle flight (Space)';
       $('motion').disabled = seated;
-      $('vertical').hidden = seated || !flying || Boolean(ride);
-      $('stick').hidden = Boolean(ride);
     }
     if (ride) {
       const next = ride.legs[0].to, end = ride.legs.at(-1).to;
@@ -191,7 +214,7 @@ async function boot() {
       if (text !== trip) {
         trip = text;
         $('trip').textContent = text;
-        $('stop').hidden = next === end;
+        stop.hidden = next === end;
       }
     }
     const station = movement.nearbyStation();
@@ -199,16 +222,17 @@ async function boot() {
       ? interactions.focused.returnLabel ?? 'Return to exploration'
       : fixture(station)?.label;
     const service = station?.kind === 'cart' ? 'Flower Cart' : 'Lightway';
-    const departure = station && `${service} · ${station.name}${label ? '' : ' · F'}`;
+    const departure = station ? mobile.formatBoardPrompt(service, station.name, Boolean(label)) : null;
     if (boarding !== departure) {
       boarding = departure;
       board.hidden = !boarding;
       board.textContent = boarding ?? '';
     }
-    if (label !== prompt) {
-      prompt = label;
-      action.hidden = !label;
-      action.textContent = label ? `${label}  ·  F` : '';
+    const actionText = mobile.formatActionPrompt(label);
+    if (actionText !== prompt) {
+      prompt = actionText;
+      action.hidden = !actionText;
+      action.textContent = actionText;
     }
     loading.hidden = true;
   });
