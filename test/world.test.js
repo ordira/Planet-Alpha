@@ -833,7 +833,11 @@ test('settlement streams cross chunk seams with water, one waterfall per source 
 });
 
 test('Mushroom Village bridges are walkable both ways and its Mother Mooncap and spring seat work', () => {
-  const { chunk, collisions, actions, movement, advance, sync } = buildingScene(moonlight);
+  const moon = settlements.find(s => s.id === 'moon');
+  const { chunk, collisions, actions, movement, advance, sync } = buildingScene(b => {
+    moonlight(b);
+    buildSettlement(b, moon, '-2,-2');
+  });
   movement.travel(moonlightVillage);
   sync();
   for (const { start, end } of moonlightVillage.bridges) {
@@ -844,6 +848,16 @@ test('Mushroom Village bridges are walkable both ways and its Mother Mooncap and
       const y = collisions.floor(x, z, feet);
       assert.ok(Math.abs(y - feet) < .42);
       assert.ok(!collisions.blocked(x, y, z));
+      feet = y;
+    }
+  }
+  for (const [ax, az, bx, bz] of [[-72, -64.8, -66, -64.8], [-71, -64, -67, -66]]) {
+    let feet = collisions.floor(ax, az, 2);
+    for (let i = 0; i <= 80; i++) {
+      const t = i / 80, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+      const y = collisions.floor(x, z, feet);
+      assert.ok(Math.abs(y - feet) < .42, `step at ${x}, ${z}`);
+      assert.ok(!collisions.blocked(x, y, z), `blocked at ${x}, ${z}`);
       feet = y;
     }
   }

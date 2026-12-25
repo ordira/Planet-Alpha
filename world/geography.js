@@ -46,7 +46,7 @@ export const moonlightVillage = {
   bridges: [
     { start: [-79.2, ground(-79.2, -68.4), -68.4], end: [-79.2, 3.6, -74.45], width: 2.6, arch: -.32 },
     { start: [-74.04, 3.6, -77.73], end: [-72.39, 3.2, -76.64], width: 2.3, arch: .18 },
-    { start: [-69.48, 3.2, -69.34], end: [-70.4, ground(-70.4, -65.4), -65.4], width: 2.3, arch: -.25 }
+    { start: [-69.48, 3.2, -69.34], end: [-70.2, ground(-70.2, -66.2), -66.2], width: 2.3, arch: -.25 }
   ],
   buildings: [
     { ...homes.mooncap, id: 'mooncap-house', x: -82.2, y: 3.6, z: -83.2,
