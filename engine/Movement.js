@@ -51,14 +51,19 @@ export class Movement {
     return nearest;
   }
 
+  rideOffset(route = this.ride?.route) {
+    return route?.trunk ? .8 : .5;
+  }
+
   board({ route, legs }, destination) {
     if (!legs[destination] || this.nearbyStation() !== legs[0].from) return false;
     if (route.trunk && (legs[0].from.kind !== 'hub' || legs[0].to.kind !== 'hub')) return false;
-    const start = this.position.clone(), target = route.cart ? legs[0].from.seat : legs[0].from.position.clone();
-    if (!route.cart) target.y += .75;
+    const drop = this.rideOffset(route);
+    const start = this.position.clone();
+    const target = route.cart ? legs[0].from.seat : legs[0].from.halo.clone().setY(legs[0].from.halo.y - drop);
     // Rise before crossing a bridge rail, then settle into the moving current.
     const lift = start.clone().lerp(target, .25);
-    if (start.y < target.y - 1) lift.y = target.y + .45;
+    if (start.y < legs[0].from.position.y - .25) lift.y = target.y + .45;
     const approach = new CatmullRomCurve3([start, lift, target]);
     if (approach.getPoints(32).some(p => this.collisions.blocked(...p))) return false;
     this.velocity.setScalar(0);
@@ -71,6 +76,7 @@ export class Movement {
 
   rideLight(dt) {
     const ride = this.ride, leg = ride.legs[0];
+    const drop = this.rideOffset(ride.route);
     ride.elapsed += dt;
     const p = this.position;
     if (ride.approach) {
@@ -95,7 +101,7 @@ export class Movement {
         : remaining < ramp ? cruise - remaining * remaining / (2 * ramp) : t - ramp / 2;
       const u = distance / cruise;
       leg.curve.getPointAt(u, p);
-      if (!ride.route.cart) p.y -= .8;
+      if (!ride.route.cart) p.y -= drop;
       const tangent = leg.curve.getTangentAt(u);
       this.avatar.root.rotation.y = Math.atan2(tangent.x, tangent.z);
       if (ride.route.cart && !ride.orbit) {
@@ -111,7 +117,7 @@ export class Movement {
       if (ride.route.cart) p.copy(leg.to.seat);
       else {
         p.copy(leg.to.halo);
-        p.y -= .8;
+        p.y -= drop;
       }
     } else {
       const landing = MathUtils.smoothstep(-remaining, 0, .5);
@@ -121,7 +127,7 @@ export class Movement {
         p.lerpVectors(leg.to.seat, leg.to.position, landing);
       } else {
         p.copy(leg.to.position);
-        p.y += .75 * (1 - landing);
+        p.y += (leg.to.halo.y - drop - leg.to.position.y) * (1 - landing);
       }
       if (remaining <= -.5) {
         if (ride.route.trunk && !ride.orbit) this.pitch = .14;
@@ -255,9 +261,11 @@ export class Movement {
     const swing = this.flying ? 0 : Math.sin(this.stride) * Math.min(.83, step / Math.max(.001, dt * 4));
     this.avatar.root.position.copy(p);
     const onCart = this.ride?.seated > .5;
-    const lift = this.flying ? .76 + .08 * Math.sin(time * 3) : .44 + .055 * Math.abs(swing);
+    const onRail = Boolean(this.ride && !this.ride.route.cart && !this.ride.route.trunk);
+    const bob = onRail ? .025 : .08;
+    const lift = this.flying ? .76 + bob * Math.sin(time * 3) : .44 + .055 * Math.abs(swing);
     this.avatar.root.position.y += MathUtils.lerp(lift, .27, this.ride?.seated ?? 0);
-    this.avatar.flap(time, swing, !this.flying || onCart, onCart, Boolean(this.ride && !onCart));
+    this.avatar.flap(time, swing, !this.flying || onCart, onCart, Boolean(this.ride && !onCart), onRail);
     this.followHero(p, this, this.zoom, dt);
   }
 

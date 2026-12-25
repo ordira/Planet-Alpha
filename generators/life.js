@@ -94,13 +94,14 @@ export function winged(assets, elf, color) {
       mesh.material = material(zone === 'forest' ? c : tint, bright);
     }
   }
-  return { root, adapt, flap(t, stride = 0, walking = false, seated = false, riding = false) {
+  return { root, adapt, flap(t, stride = 0, walking = false, seated = false, riding = false, straddling = false) {
     // Elves face +Z, so the left wing needs negative yaw to sweep behind the back.
     const sweep = elf ? -.56 - .42 * Math.sin(t * 9) : .43 + .54 * Math.sin(t * 18);
     wings[0].rotation.y = walking ? -1.24 : sweep;
     wings[1].rotation.y = -wings[0].rotation.y;
     for (const { hip, shoulder, s } of limbs) {
-      hip.rotation.x = seated ? -1.3 : stride * s;
+      hip.rotation.x = seated ? -1.3 : straddling ? -.24 : stride * s;
+      hip.rotation.z = straddling ? s * .28 : 0;
       shoulder.rotation.x = riding ? -1.65 : seated ? -.58 : -stride * s;
       shoulder.rotation.z = s * (riding ? .32 : walking ? .12 : .78);
     }

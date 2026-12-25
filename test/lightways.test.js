@@ -91,13 +91,17 @@ test('both currents clear the landscape, guardrails and occupied buildings, with
     world.movement.travel(site);
     const station = world.movement.nearbyStation();
     assert.ok(station, site.name);
-    assert.ok(world.movement.board(departures(station)[0], 0), site.name);
+    for (const choice of departures(station)) {
+      world.movement.travel(site);
+      assert.ok(world.movement.board(choice, 0), `${site.name} -> ${choice.route.id}`);
+    }
   }
   const blocked = [];
   for (const route of lines) {
+    const drop = world.movement.rideOffset(route);
     for (const leg of route.legs) {
       for (const p of leg.curve.getSpacedPoints(Math.ceil(leg.length * 10))) {
-        p.y -= .8;
+        p.y -= drop;
         if (collisions.blocked(...p) || ground(p.x, p.z) > p.y) {
           blocked.push(`${route.id} from ${leg.from.name} at ${p.toArray().map(n => n.toFixed(1))}`);
           break;
@@ -257,4 +261,31 @@ test('focus hero resets the orbit behind the current heading without interruptin
   assert.equal(movement.ride, ride);
   movement.update(.05, 2.05);
   assert.ok(position.distanceTo(movement.position) > 0);
+});
+
+test('elf rides astride on top of L and V lightways while staying centred inside C light tubes', () => {
+  const { movement } = explorer();
+  const sampleClearance = choice => {
+    movement.travel({ at: choice.legs[0].from.position.toArray(), pitch: .14 });
+    assert.ok(movement.board(choice, 0));
+    // Advance past the 0.85s approach into steady cruise.
+    for (let i = 0; i < 24; i++) movement.update(.05, i * .05);
+    assert.ok(movement.ride && !movement.ride.approach);
+    const beamY = movement.position.y + movement.rideOffset(choice.route);
+    return movement.avatar.root.position.y - beamY;
+  };
+
+  movement.travel(village);
+  const station = movement.nearbyStation();
+  const trunkChoice = departures(station).find(d => d.route.trunk);
+  const railChoice = departures(station).find(d => d.route.id === 'L1');
+  const loopChoice = departures(station).find(d => d.route.id === 'V1');
+
+  const trunkDelta = sampleClearance(trunkChoice);
+  assert.ok(Math.abs(trunkDelta) < .13, `expected trunk tube centred on body, got ${trunkDelta}`);
+
+  for (const choice of [railChoice, loopChoice]) {
+    const delta = sampleClearance(choice);
+    assert.ok(delta > .22 && delta < .3, `expected ${choice.route.id} below torso centre at riding seat, got ${delta}`);
+  }
 });
