@@ -4,6 +4,12 @@ const GROUND_EPSILON = 0.02;
 const TAP_SLOP = 28;
 const CLICK_SUPPRESS_MS = 450;
 
+export const MOBILE_LOAD_DEFAULTS = Object.freeze({
+  quality: 'medium',
+  musicVolume: 20,
+  natureVolume: 40
+});
+
 export function isMobileDevice(env = globalThis) {
   const nav = env?.navigator;
   if (nav?.userAgentData?.mobile === true) return true;
@@ -147,6 +153,10 @@ export class MobileEngine {
   shouldShowRidePrompt(ride) {
     if (!ride) return false;
     return !this.active || Boolean(ride.route?.cart);
+  }
+
+  get loadDefaults() {
+    return this.active ? MOBILE_LOAD_DEFAULTS : null;
   }
 
   update() {

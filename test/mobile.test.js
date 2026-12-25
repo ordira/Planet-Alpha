@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Scene } from 'three';
 import { AssetManager } from '../engine/AssetManager.js';
-import { createMusic } from '../engine/AudioManager.js';
+import { bindChannel, createMusic } from '../engine/AudioManager.js';
 import { CollisionManager } from '../engine/CollisionManager.js';
 import { InteractionManager } from '../engine/InteractionManager.js';
 import { Movement } from '../engine/Movement.js';
-import { MobileEngine, isMobileDevice } from '../engine/mobile.js';
+import { MOBILE_LOAD_DEFAULTS, MobileEngine, isMobileDevice } from '../engine/mobile.js';
 import { flowerValley, moonlightVillage, settlements, skyHub, village } from '../world/geography.js';
 
 const assets = new AssetManager();
@@ -292,6 +292,57 @@ test('Lightway flight hides the riding banner on mobile while keeping Flower Car
   assert.equal(desktop.mobile.shouldShowRidePrompt(lightwayRide), true);
   assert.equal(desktop.mobile.shouldShowRidePrompt(cartRide), true);
   env.setCoarse(true);
+});
+
+test('mobile load defaults set Medium graphics, 20% map music and 40% nature sound', () => {
+  const { mobile } = createHarness();
+  assert.deepEqual(mobile.loadDefaults, { quality: 'medium', musicVolume: 20, natureVolume: 40 });
+  assert.equal(MOBILE_LOAD_DEFAULTS.quality, 'medium');
+
+  const desktop = createHarness({
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+    platform: 'Win32',
+    coarse: false
+  });
+  assert.equal(desktop.mobile.loadDefaults, null);
+
+  const makeChannelDom = () => {
+    const elements = {
+      music: { checked: true },
+      'music-volume': { value: '30', nextElementSibling: { value: '30%' } },
+      nature: { checked: true },
+      'nature-volume': { value: '70', nextElementSibling: { value: '70%' } }
+    };
+    return {
+      elements,
+      doc: { getElementById: id => elements[id] }
+    };
+  };
+  const store = new Map([
+    ['planet-alpha:music', 'off'],
+    ['planet-alpha:music:volume', '21'],
+    ['planet-alpha:nature:volume', '30']
+  ]);
+  const storage = {
+    getItem: k => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v)
+  };
+
+  // Mobile load overrides stale storage with 20% music and 40% nature, enabled by default.
+  const mobileDom = makeChannelDom();
+  const musicVol = bindChannel('music', () => {}, mobile.loadDefaults.musicVolume, mobileDom.doc, storage);
+  const natureVol = bindChannel('nature', () => {}, mobile.loadDefaults.natureVolume, mobileDom.doc, storage);
+  assert.equal(musicVol(), 0.2);
+  assert.equal(natureVol(), 0.4);
+  assert.equal(mobileDom.elements['music-volume'].nextElementSibling.value, '20%');
+  assert.equal(mobileDom.elements['nature-volume'].nextElementSibling.value, '40%');
+
+  // Desktop load without preset restores saved localStorage values.
+  const desktopDom = makeChannelDom();
+  const desktopMusic = bindChannel('music', () => {}, undefined, desktopDom.doc, storage);
+  const desktopNature = bindChannel('nature', () => {}, undefined, desktopDom.doc, storage);
+  assert.equal(desktopMusic(), 0);
+  assert.equal(desktopNature(), 0.3);
 });
 
 test('Web Audio city BGM switcher plays across all regions without per-track gesture blocks and resumes offset', async () => {

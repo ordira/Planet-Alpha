@@ -18,7 +18,6 @@ function showError(error) {
 async function boot() {
   const engine = new GameEngine($('world'));
   const { movement, interactions, lighting } = engine;
-  const updateAudio = bindAudio(engine);
   const places = $('places'), action = $('action'), quality = $('quality');
   let mobile;
   const focus = () => {
@@ -164,7 +163,11 @@ async function boot() {
     onBoard: openBoard,
     onStop: stopNext
   });
-  if (mobile.active) quality.value = 'low';
+  const loadDefaults = mobile.loadDefaults;
+  if (loadDefaults) quality.value = loadDefaults.quality;
+  const updateAudio = bindAudio(engine, loadDefaults
+    ? { musicPreset: loadDefaults.musicVolume, naturePreset: loadDefaults.natureVolume }
+    : undefined);
   engine.quality = quality.value;
   quality.onchange = () => {
     engine.quality = quality.value;

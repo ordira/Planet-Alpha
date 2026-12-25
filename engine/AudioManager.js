@@ -223,17 +223,22 @@ export function createMusic(context, output, report, {
   };
 }
 
-function bindChannel(id, change) {
-  const toggle = document.getElementById(id), slider = document.getElementById(`${id}-volume`);
+export function bindChannel(id, change, presetVolume, doc = document, storage = globalThis.localStorage) {
+  const toggle = doc.getElementById(id), slider = doc.getElementById(`${id}-volume`);
   const output = slider.nextElementSibling;
   const key = `planet-alpha:${id}`;
-  try {
-    toggle.checked = localStorage.getItem(key) !== 'off';
-    slider.value = localStorage.getItem(`${key}:volume`) ?? slider.value;
-  } catch (error) {
-    console.warn('Could not read sound settings', error);
+  if (presetVolume !== undefined) {
+    toggle.checked = true;
+    slider.value = String(presetVolume);
+  } else {
+    try {
+      toggle.checked = storage?.getItem(key) !== 'off';
+      slider.value = storage?.getItem(`${key}:volume`) ?? slider.value;
+    } catch (error) {
+      console.warn('Could not read sound settings', error);
+    }
   }
-  const volume = () => toggle.checked ? slider.valueAsNumber / 100 : 0;
+  const volume = () => toggle.checked ? Number(slider.value) / 100 : 0;
   const display = () => { output.value = toggle.checked ? `${slider.value}%` : 'Off'; };
   display();
   slider.oninput = toggle.onchange = event => {
@@ -241,8 +246,8 @@ function bindChannel(id, change) {
     display();
     change(volume());
     try {
-      localStorage.setItem(key, toggle.checked ? 'on' : 'off');
-      localStorage.setItem(`${key}:volume`, slider.value);
+      storage?.setItem(key, toggle.checked ? 'on' : 'off');
+      storage?.setItem(`${key}:volume`, slider.value);
     } catch (error) {
       console.warn('Could not save sound settings', error);
     }
@@ -250,7 +255,7 @@ function bindChannel(id, change) {
   return volume;
 }
 
-export function bindAudio(engine) {
+export function bindAudio(engine, { musicPreset, naturePreset } = {}) {
   let context, music, nature, updateMusic, updateNature, errorSource;
   function report(name, error) {
     console.error(name, error);
@@ -268,10 +273,10 @@ export function bindAudio(engine) {
   const musicVolume = bindChannel('music', value => {
     if (music && context) music.gain.setTargetAtTime(value, context.currentTime, .035);
     updateMusic?.(value ? engine.movement.position : null, Boolean(value));
-  });
+  }, musicPreset);
   const natureVolume = bindChannel('nature', value => {
     if (nature && context) nature.gain.setTargetAtTime(value, context.currentTime, .035);
-  });
+  }, naturePreset);
   function update() {
     if (context?.state !== 'running' || !updateNature) return;
     if (musicVolume()) updateMusic(engine.movement.position);
