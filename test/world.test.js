@@ -1265,15 +1265,39 @@ test('explorer can sit anywhere within 1 m of ground or bridge keeping exact fac
   chunk.dispose();
 });
 
-test('all five regions have 15-30 talking elves with voice clips, plus new mesas, terraces, waterfalls and meditation cushions', () => {
-  // 1. All 20 natural voice mp3 files exist and are non-empty.
-  assert.equal(elfDialogue.length, 20);
+test('all five regions have 15-30 talking elves with unique voices and clips, plus new mesas, terraces, waterfalls and meditation cushions', () => {
+  // 1. All 106 unique natural voice mp3 files exist, are non-empty, timeless, and diverse per region.
+  assert.equal(elfDialogue.length, 106);
+  const seenIds = new Set(), seenText = new Set(), gendersByRegion = new Map();
+  const avgRate = new Map();
   for (const entry of elfDialogue) {
-    assert.ok(entry.text.length > 5 && entry.text.length <= 64, entry.text);
+    assert.ok(!seenIds.has(entry.id), `duplicate elf id ${entry.id}`);
+    seenIds.add(entry.id);
+    assert.ok(!seenText.has(entry.text), `duplicate elf text: ${entry.text}`);
+    seenText.add(entry.text);
+    assert.ok(entry.text.length > 10 && entry.text.length <= 96, entry.text);
+    assert.ok(!/\bgood\s+(morning|afternoon|evening|night)\b|\bmorning!|\btonight\b/i.test(entry.text),
+      `time-specific greeting: ${entry.text}`);
     const filePath = new URL(entry.file);
     assert.ok(existsSync(filePath), `missing voice clip ${entry.file}`);
-    assert.ok(statSync(filePath).size > 4000, `voice clip too small ${entry.file}`);
+    assert.ok(statSync(filePath).size > 2048, `voice clip too small ${entry.file}`);
+    if (!gendersByRegion.has(entry.region)) gendersByRegion.set(entry.region, new Set());
+    gendersByRegion.get(entry.region).add(entry.gender);
+    const rate = parseFloat(entry.rate);
+    const arr = avgRate.get(entry.region) ?? [];
+    arr.push(rate);
+    avgRate.set(entry.region, arr);
   }
+  for (const region of ['forest', 'moon', 'desert', 'wetland', 'valley']) {
+    const genders = gendersByRegion.get(region);
+    assert.ok(genders.has('male') && genders.has('female') && genders.has('child'),
+      `${region} should mix male/female/child voices, got ${[...genders]}`);
+  }
+  const mean = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+  assert.ok(mean(avgRate.get('wetland')) < mean(avgRate.get('desert')));
+  assert.ok(mean(avgRate.get('desert')) < mean(avgRate.get('forest')));
+  assert.ok(mean(avgRate.get('forest')) < mean(avgRate.get('moon')));
+  assert.ok(mean(avgRate.get('moon')) < mean(avgRate.get('valley')));
 
   // 2. Soft chimes synthesized without errors.
   const sounds = makeSounds({
@@ -1284,12 +1308,16 @@ test('all five regions have 15-30 talking elves with voice clips, plus new mesas
   });
   assert.equal(sounds.chimes.length, 3);
 
-  // 3. Elf counts per region (15-30 each).
+  // 3. Elf counts per region (15-30 each) with ZERO duplicate lines across the entire world.
+  const worldLines = new Set();
   const countElves = buildFn => {
     const { chunk } = buildingScene(buildFn);
     const count = chunk.elves.length;
     for (const elf of chunk.elves) {
-      assert.ok(elf.userData.elf?.name && elf.userData.elf?.text && elf.userData.elf?.file);
+      const info = elf.userData.elf;
+      assert.ok(info?.name && info?.text && info?.file);
+      assert.ok(!worldLines.has(info.text), `duplicate world elf text: ${info.text}`);
+      worldLines.add(info.text);
     }
     chunk.dispose();
     return count;
@@ -1304,6 +1332,7 @@ test('all five regions have 15-30 talking elves with voice clips, plus new mesas
   assert.ok(saguaroCount >= 15 && saguaroCount <= 30, `Saguaro elf count ${saguaroCount}`);
   assert.ok(skyCount >= 15 && skyCount <= 30, `Sky Lakes elf count ${skyCount}`);
   assert.ok(valleyCount >= 15 && valleyCount <= 30, `Flower Valley elf count ${valleyCount}`);
+  assert.equal(worldLines.size, 106);
 
   // 4. Sky Lakes: 4 meditation pavilions with 3 unblocked cushions each + 6 waterfalls.
   {

@@ -33,7 +33,7 @@ export function build(b) {
     }
   }
   // Four expanded meditation islands closest to the mainland (no new lightway stations).
-  for (const recipe of skyMeditation) {
+  for (const [idx, recipe] of skyMeditation.entries()) {
     const { x, y, z } = recipe;
     deck(b, x, y, z, 7.4, true);
     house(b, recipe, [meditationHall]);
@@ -43,7 +43,7 @@ export function build(b) {
     }
     lantern(b, x + Math.sin(recipe.yaw) * 5.2 + Math.cos(recipe.yaw) * 2.1, y,
       z + Math.cos(recipe.yaw) * 5.2 - Math.sin(recipe.yaw) * 2.1, 1.15);
-    swarm(b, x, y + 1.8, z, 1, true);
+    swarm(b, x, y + 1.8, z, 1, true, `sky-med-${idx}`);
   }
   // Four remaining decorative small floating islands.
   for (const [x, y, z, r] of [[303, 13, 295, 3.6], [327, 18, 298, 3], [265, 26, 328, 4], [297, 29, 327, 3]]) {
@@ -58,10 +58,10 @@ export function build(b) {
   waterfall(b, { x: 288, z: 307.4, height: 19, width: 2.0, drift: 1.99, run: -1.15 });
   waterfall(b, { x: 305.5, z: 318.5, height: 23, width: 2.0, drift: -1.77, run: 1.77 });
   // 21 elves total across Sky Lakes (5 sky + 3 lotus + 3 rain + 2*3 cays + 4 meditation).
-  swarm(b, 280, 24, 280, 5, true);
-  swarm(b, 248, 28, 280, 3, true);
-  swarm(b, 312, 30, 280, 3, true);
-  swarm(b, 248, 18, 312, 2, true);
-  swarm(b, 280, 21, 312, 2, true);
-  swarm(b, 312, 25, 312, 2, true);
+  swarm(b, 280, 24, 280, 5, true, 'sky-hub');
+  swarm(b, 248, 28, 280, 3, true, 'lotus-exchange');
+  swarm(b, 312, 30, 280, 3, true, 'rain-archive');
+  swarm(b, 248, 18, 312, 2, true, 'mist-cay');
+  swarm(b, 280, 21, 312, 2, true, 'azure-cay');
+  swarm(b, 312, 25, 312, 2, true, 'lily-cay');
 }

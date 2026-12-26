@@ -18,5 +18,5 @@ export function build(b) {
     high: `${base}models/sun-heart.glb`, distance: 16 });
   b.actions.push({ label: 'Inspect Sun Heart', position: new Vector3(-18, 27, -21), radius: 4,
     eye: new Vector3(-16, 30, -20), target: new Vector3(-18, 29.55, -24) });
-  swarm(b, -18, 28, -24, 3, true);
+  swarm(b, -18, 28, -24, 3, true, 'sun-garden');
 }

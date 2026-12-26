@@ -68,9 +68,9 @@ export function build(b) {
   }
   for (const side of [-1, 1]) saguaro(b, gate[0] + side * 3.8, gate[1], gate[2], 7);
   // 18 elves across Saguaro Village, gardens, Mesa Sun and Red Rock Council.
-  swarm(b, -302, 6.6, 304, 5, true);
-  swarm(b, garden[0], garden[1] + 2, garden[2], 3, true);
-  swarm(b, arch[0], arch[1] + 2.2, arch[2], 2, true);
-  swarm(b, sx, sy + 1.8, sz, 4, true);
-  swarm(b, cx, cy + 2.2, cz + 4.5, 4, true);
+  swarm(b, -302, 6.6, 304, 5, true, 'saguaro-village');
+  swarm(b, garden[0], garden[1] + 2, garden[2], 3, true, 'yucca-gardens');
+  swarm(b, arch[0], arch[1] + 2.2, arch[2], 2, true, 'sandstone-arch');
+  swarm(b, sx, sy + 1.8, sz, 4, true, 'mesa-sun');
+  swarm(b, cx, cy + 2.2, cz + 4.5, 4, true, 'red-rock-council');
 }

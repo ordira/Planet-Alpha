@@ -12,7 +12,7 @@ export function build(b) {
   }
   lantern(b, 39, ground(39, -6), -6, 1.45);
   swarm(b, 39, 2.55, 1, 5);
-  swarm(b, 24, 16.4, -14, 4, true);
+  swarm(b, 24, 16.4, -14, 4, true, 'starlight-hall');
   deck(b, 24, 15, -14.5, 8.6, true, windleaf.bridge);
   waterfall(b, { x: 26, z: -6.6, height: 15, width: 2.2, run: 1.6 });
   house(b, windleaf.buildings[0], [hallFloor, orrery, hallLights, stargazingSeats, constellations]);

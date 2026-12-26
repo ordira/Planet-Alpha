@@ -101,7 +101,7 @@ export function build(b) {
       }
     }
     const elf = onRing(angle + .28, 18, 2.1);
-    swarm(b, ...elf, 1, true);
+    swarm(b, ...elf, 1, true, `valley-garden-${i}`);
   }
   // Two hillside building zones: Blossom Assembly Terrace (east) & Starbloom Performance Terrace (west).
   const assembly = valleyTerraces.assembly;
@@ -127,7 +127,7 @@ export function build(b) {
   flower(b, px + 2.5, py + .28, pz + 7.8, .9, 0xff94c9, 10);
 
   // 18 elves across Flower Valley (4 plaza + 6 gardens + 4 assembly + 4 performance).
-  swarm(b, 280, 3.4, -80, 4, true);
-  swarm(b, ax - 1.5, ay + 1.8, az, 4, true);
-  swarm(b, px + 1.5, py + 1.8, pz, 4, true);
+  swarm(b, 280, 3.4, -80, 4, true, 'valley-plaza');
+  swarm(b, ax - 1.5, ay + 1.8, az, 4, true, 'valley-assembly');
+  swarm(b, px + 1.5, py + 1.8, pz, 4, true, 'valley-performance');
 }

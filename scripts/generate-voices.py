@@ -1,47 +1,67 @@
 import asyncio
+import re
 from pathlib import Path
 import edge_tts
 
-LINES = [
-    (0, "en-US-AriaNeural", "Morning! The canopy breeze feels lovely today."),
-    (1, "en-GB-LibbyNeural", "Try the lantern by Dewdrop House after dusk."),
-    (2, "en-US-JennyNeural", "Starlight Hall has the clearest sky view."),
-    (3, "en-AU-NatashaNeural", "The Great Tree smells like rain and cedar."),
-    (4, "en-GB-SoniaNeural", "Listen, the rainbow waterfall sings all day."),
-    (5, "en-US-AnaNeural", "Mother Mooncap glows brightest after nightfall."),
-    (6, "en-US-AriaNeural", "Watch your step on the mossy creek bridges!"),
-    (7, "en-GB-LibbyNeural", "Warm tea is always steeping in Mooncap Square."),
-    (8, "en-US-JennyNeural", "The red mesas shine like gold at sunset."),
-    (9, "en-AU-NatashaNeural", "Visit Mesa Sun Garden up on the ridge!"),
-    (10, "en-US-AriaNeural", "Desert blossoms open wide in the warm breeze."),
-    (11, "en-GB-SoniaNeural", "Red Rock Council has the best canyon view."),
-    (12, "en-GB-LibbyNeural", "Every island waterfall feeds the quiet lake below."),
-    (13, "en-US-AnaNeural", "Rest on a flower cushion in the meditation halls."),
-    (14, "en-US-AriaNeural", "The clouds drift right through Lotus Exchange."),
-    (15, "en-GB-SoniaNeural", "Up here, you can hear the whole lake breathe."),
-    (16, "en-US-JennyNeural", "Catch the crystal cart for a full garden loop!"),
-    (17, "en-AU-NatashaNeural", "Tonight's concert starts at Starbloom Hall."),
-    (18, "en-US-AnaNeural", "The peach blossoms smell sweetest near the hill."),
-    (19, "en-GB-LibbyNeural", "Blossom Assembly Hall looks out over every garden."),
-]
+ROOT = Path(__file__).resolve().parent.parent
+DIALOGUE_FILE = ROOT / "world" / "elfDialogue.js"
+OUT_DIR = ROOT / "asset" / "voices"
 
-OUT_DIR = Path(__file__).resolve().parent.parent / "asset" / "voices"
+PATTERN = re.compile(
+    r"\{\s*id:\s*(\d+),\s*zone:\s*'([^']+)',\s*region:\s*'([^']+)',\s*gender:\s*'([^']+)',"
+    r"\s*name:\s*'([^']+)',\s*voice:\s*'([^']+)',\s*rate:\s*'([^']+)',\s*pitch:\s*'([^']+)',\s*"
+    r"text:\s*('(?:\\'|[^'])*'|\"(?:\\\"|[^\"])*\")\s*\}"
+)
 
 
-async def synth_one(idx: int, voice: str, text: str) -> None:
-    out_path = OUT_DIR / f"elf-{idx:02d}.mp3"
-    communicate = edge_tts.Communicate(text=text, voice=voice, rate="+4%", pitch="+6Hz")
-    await communicate.save(str(out_path))
-    size = out_path.stat().st_size
-    if size < 1024:
-        raise RuntimeError(f"Generated clip too small: {out_path} ({size} bytes)")
-    print(f"OK {out_path.name} ({size} bytes) [{voice}]")
+def load_lines():
+    src = DIALOGUE_FILE.read_text(encoding="utf-8")
+    items = []
+    for m in PATTERN.finditer(src):
+        idx = int(m.group(1))
+        voice = m.group(6)
+        rate = m.group(7)
+        pitch = m.group(8)
+        raw_text = m.group(9)
+        text = raw_text[1:-1].replace("\\'", "'").replace('\\"', '"')
+        items.append((idx, voice, rate, pitch, text))
+    if not items:
+        raise RuntimeError("No dialogue entries parsed from world/elfDialogue.js")
+    ids = [i[0] for i in items]
+    if len(ids) != len(set(ids)):
+        raise RuntimeError("Duplicate dialogue IDs found")
+    return items
+
+
+async def synth_one(sem: asyncio.Semaphore, idx: int, voice: str, rate: str, pitch: str, text: str) -> None:
+    out_path = OUT_DIR / f"elf-{idx:03d}.mp3"
+    async with sem:
+        last_err = None
+        for attempt in range(3):
+            try:
+                communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch)
+                await communicate.save(str(out_path))
+                size = out_path.stat().st_size
+                if size < 2048:
+                    raise RuntimeError(f"Generated clip too small: {out_path} ({size} bytes)")
+                print(f"OK elf-{idx:03d}.mp3 ({size} bytes) [{voice} {rate} {pitch}]")
+                return
+            except Exception as err:
+                last_err = err
+                await asyncio.sleep(0.8 * (attempt + 1))
+        raise RuntimeError(f"Failed elf-{idx:03d}.mp3: {last_err}")
 
 
 async def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    for idx, voice, text in LINES:
-        await synth_one(idx, voice, text)
+    # Remove old 2-digit elf-XX.mp3 clips from the previous 20-line set.
+    for old in OUT_DIR.glob("elf-[0-9][0-9].mp3"):
+        old.unlink()
+    items = load_lines()
+    print(f"Generating {len(items)} unique elf voice clips...")
+    sem = asyncio.Semaphore(6)
+    await asyncio.gather(*(synth_one(sem, *item) for item in items))
+    print(f"Done: {len(items)} clips generated.")
 
 
 if __name__ == "__main__":

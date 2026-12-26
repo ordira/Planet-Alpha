@@ -109,7 +109,7 @@ export function winged(assets, elf, color) {
   } };
 }
 
-export function swarm(b, x, y, z, count, elf = false) {
+export function swarm(b, x, y, z, count, elf = false, zone = null) {
   const rand = random(x * 57 + z);
   for (let i = 0; i < count; i++) {
     const { root, flap, adapt } = winged(b.assets, elf, elf ? 0x79ffbf : i % 2 ? 0xff7fb7 : 0x77deff);
@@ -117,7 +117,7 @@ export function swarm(b, x, y, z, count, elf = false) {
     const a = rand() * 6.28, r = 1 + rand() * 3, h = y + rand() * 1.6;
     root.scale.setScalar(elf ? 1.12 : .32);
     if (elf) {
-      root.userData.elf = elfProfile(x, z, i);
+      root.userData.elf = elfProfile(x, z, i, zone);
       root.userData.talkUntil = 0;
       b.elves?.push(root);
     }

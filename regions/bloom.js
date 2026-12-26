@@ -22,5 +22,5 @@ export function build(b) {
   b.actions.push({ label: 'View the Life Tree', position: new Vector3(-3, 6.3, 25), radius: 3,
     eye: new Vector3(-6, 17, 39), target: new Vector3(0, 16, -6) });
   swarm(b, -4, 5, 22, 5);
-  swarm(b, -5, 5.2, 28, 2, true);
+  swarm(b, -5, 5.2, 28, 2, true, 'first-bloom');
 }

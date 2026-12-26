@@ -154,10 +154,10 @@ export function build(b) {
   rabbit(b, -82.2, -66.8, 1.16, 0xf5eeff);
   turtle(b, -73.2, -66.4, 1.22);
   // 20 elves across Mushroom Village, Mother Mooncap, Toadstool Nook, Mooncap Square, and creek bridges.
-  swarm(b, -80, 5.2, -79.5, 5, true);
-  swarm(b, -68.4, 4.8, -74, 4, true);
-  swarm(b, -82.5, 2.4, -68.2, 4, true);
-  swarm(b, -79, 5.6, -47, 5, true);
-  swarm(b, -74.5, 2.6, -65.5, 2, true);
+  swarm(b, -80, 5.2, -79.5, 5, true, 'moon-village');
+  swarm(b, -68.4, 4.8, -74, 4, true, 'moon-nook');
+  swarm(b, -82.5, 2.4, -68.2, 4, true, 'mother-mooncap');
+  swarm(b, -79, 5.6, -47, 5, true, 'moon-square');
+  swarm(b, -74.5, 2.6, -65.5, 2, true, 'moon-bridges');
   swarm(b, -79, 1.4, -73.6, 6);
 }
