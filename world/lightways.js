@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { desertStops, flowerValley, ground, market, moonlightVillage, settlements, valleyGate, village, wilds } from './geography.js';
+import { desertStops, flowerValley, ground, market, moonlightVillage, settlements, sites, valleyGate, village, wilds } from './geography.js';
 import { cartTrip, flowerStops } from './flowerRail.js';
 
 export const trunkColor = '#b77aff', railColor = '#ffcf42', localBlue = '#45caff', localGreen = '#37eea1';
@@ -156,6 +156,43 @@ for (const stop of stations) {
   stop.color = lines.find(route => route.stops.includes(stop)).color;
 }
 stations.push(...flowerStops);
+
+export const cities = [
+  {
+    id: 'dewdrop', code: dew.code, name: dew.name, hub: dew,
+    stations: [dew, bloom, leaf, creek, forest, garden, hall, sun, council, orchard, dewSquare]
+  },
+  {
+    id: 'mushroom', code: spring.code, name: spring.name, hub: spring,
+    stations: [spring, mother, homes, nook, moonSquare]
+  },
+  {
+    id: 'saguaro', code: cactus.code, name: cactus.name, hub: cactus,
+    stations: [cactus, arch, yucca, gate]
+  },
+  {
+    id: 'sky', code: sky.code, name: sky.name, hub: sky,
+    stations: [sky, lotus, rain, mist, azure, lily]
+  },
+  {
+    id: 'valley', code: hubs[4].code, name: hubs[4].name, hub: hubs[4],
+    stations: [hubs[4], ...flowerStops]
+  }
+];
+
+const siteByName = new Map(sites.map(site => [site.name, site]));
+const siteByLabel = new Map(sites.filter(s => s.map?.label).map(s => [s.map.label, s]));
+const floatingByName = new Map(settlements.filter(s => s.floating && s.id !== 'sky').map(s => [s.name, s]));
+const siteTarget = site => ({ name: site.name, at: [...site.at], yaw: site.yaw ?? 0, pitch: site.pitch ?? .14 });
+const floatingTarget = s => ({ name: s.name, at: [s.at[0], s.at[1] + 1.4, s.at[2]], yaw: 0, pitch: s.pitch ?? .18 });
+
+export function stationTarget(station) {
+  const site = siteByName.get(station.name) ?? siteByLabel.get(station.name);
+  if (site) return siteTarget(site);
+  const floating = floatingByName.get(station.name);
+  if (floating) return floatingTarget(floating);
+  return { name: station.name, at: [station.position.x, station.position.y + 1.2, station.position.z], yaw: 0, pitch: .14 };
+}
 
 // Index short spans locally: a cross-world tube must not rescan every sample for every leaf.
 const corridors = new Map();

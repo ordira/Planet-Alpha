@@ -1,7 +1,8 @@
-import { Raycaster, Sphere } from 'three';
+import { Raycaster, Sphere, Vector3 } from 'three';
 import { GameEngine } from './engine/GameEngine.js';
 import { bindAudio } from './engine/AudioManager.js';
 import { createMinimap } from './engine/Minimap.js';
+import { createPlacesMenu } from './engine/PlacesMenu.js';
 import { MobileEngine } from './engine/mobile.js';
 import { sites } from './world/geography.js';
 import { departures } from './world/lightways.js';
@@ -89,12 +90,19 @@ async function boot() {
   const board = $('board');
   const stop = $('stop');
   const lie = $('lie');
+  const sit = $('sit');
   const toggleLie = () => {
     if (interactions.focused?.recline) interactions.focused = null;
     else movement.recline();
     focus();
   };
+  const toggleSit = () => {
+    if (interactions.focused?.spotSit) movement.standUp();
+    else movement.sit();
+    focus();
+  };
   lie.onclick = toggleLie;
+  sit.onclick = toggleSit;
   const openBoard = () => {
     const station = movement.nearbyStation();
     if (station) showStation(station);
@@ -111,6 +119,11 @@ async function boot() {
   };
   const activate = () => {
     if (movement.ride) return stopNext();
+    if (interactions.focused?.spotSit) {
+      movement.standUp();
+      focus();
+      return;
+    }
     const station = movement.nearbyStation();
     if (station && !fixture(station)) return openBoard();
     interactions.activate(movement.position);
@@ -122,18 +135,28 @@ async function boot() {
     else movement.flying = !movement.flying;
     focus();
   };
+  const placesMenu = createPlacesMenu({
+    places,
+    travel: $('travel'),
+    placeLabel: $('place'),
+    onSelect: (_station, target) => travelTo(target)
+  });
   function menu(open) {
-    places.hidden = !open;
-    $('travel').setAttribute('aria-expanded', String(open));
+    placesMenu.setOpen(open);
   }
-  for (const site of sites) {
-    const button = document.createElement('button');
-    button.textContent = site.name;
-    button.onclick = () => travelTo(site);
-    places.append(button);
-  }
-  $('travel').onclick = () => menu(places.hidden);
+  $('travel').onclick = () => placesMenu.toggle();
   const canvas = $('world');
+  const elfChat = $('elf-chat');
+  const elfName = $('elf-name');
+  const elfLine = $('elf-line');
+  let elfChatTimer = null;
+  if (elfChat) {
+    elfChat.onclick = () => {
+      elfChat.hidden = true;
+      clearTimeout(elfChatTimer);
+    };
+  }
+  const elfProbe = new Vector3();
   let tap;
   canvas.addEventListener('pointerdown', e => {
     menu(false);
@@ -145,11 +168,38 @@ async function boot() {
   canvas.addEventListener('pointerup', e => {
     if (tap?.pointerId !== e.pointerId) return;
     tap = null;
-    const station = movement.nearbyStation();
-    if (!station || station.kind === 'cart') return;
     const ray = new Raycaster();
     ray.setFromCamera({ x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }, engine.camera);
-    if (ray.ray.intersectsSphere(new Sphere(station.halo, 1))) showStation(station);
+    const station = movement.nearbyStation();
+    if (station && station.kind !== 'cart' && ray.ray.intersectsSphere(new Sphere(station.halo, 1))) {
+      showStation(station);
+      return;
+    }
+    let hitElf = null, bestDist = Infinity;
+    for (const chunk of engine.chunks.loaded.values()) {
+      for (const elf of chunk.elves) {
+        if (!elf.visible) continue;
+        elf.getWorldPosition(elfProbe);
+        if (!ray.ray.intersectsSphere(new Sphere(elfProbe, .95))) continue;
+        const dist = engine.camera.position.distanceTo(elfProbe);
+        if (dist < bestDist) {
+          bestDist = dist;
+          hitElf = elf;
+        }
+      }
+    }
+    if (hitElf?.userData.elf) {
+      const { id, name, text } = hitElf.userData.elf;
+      hitElf.userData.talkUntil = engine.assets.time.value + 4;
+      if (elfChat && elfName && elfLine) {
+        elfName.textContent = name;
+        elfLine.textContent = text;
+        elfChat.hidden = false;
+        clearTimeout(elfChatTimer);
+        elfChatTimer = setTimeout(() => { elfChat.hidden = true; }, 4500);
+      }
+      updateAudio.speakElf?.(id);
+    }
   });
   window.addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });
   $('settings').onclick = () => {
@@ -168,10 +218,12 @@ async function boot() {
     board,
     stop,
     lie,
+    sit,
     onAction: activate,
     onBoard: openBoard,
     onStop: stopNext,
-    onLie: toggleLie
+    onLie: toggleLie,
+    onSit: toggleSit
   });
   const loadDefaults = mobile.loadDefaults;
   if (loadDefaults) quality.value = loadDefaults.quality;
@@ -199,12 +251,12 @@ async function boot() {
       focus();
     };
   }
-  movement.bind($('world'), activate, toggle, toggleLie);
+  movement.bind($('world'), activate, toggle, toggleLie, toggleSit);
   $('motion').onclick = toggle;
   action.onclick = activate;
   await engine.travel(sites[0]);
   loading.textContent = 'Lighting the canopy…';
-  let current, prompt, flying, seated, riding, boarding, trip, reclining, lightMode = lighting.mode;
+  let prompt, flying, seated, spotWasSeated, riding, boarding, trip, reclining, sittingPrompt, lightMode = lighting.mode;
   await engine.start(() => {
     mobile.update();
     if (lighting.mode !== lightMode) {
@@ -215,22 +267,18 @@ async function boot() {
     const ride = movement.ride;
     updateAudio();
     updateMap(interactions.focused?.seat ?? pos, ride, movement.headingYaw());
-    const distance = ({ at }) => Math.hypot(pos.x - at[0], pos.y - at[1], pos.z - at[2]);
-    const site = sites.reduce((a, b) => distance(a) < distance(b) ? a : b);
-    if (site !== current) {
-      current = site;
-      $('place').textContent = site.name;
-      sites.forEach((s, i) => places.children[i].setAttribute('aria-current', String(s === site)));
-    }
+    placesMenu.sync(pos, ride);
     const sitting = Boolean(interactions.focused?.seat);
+    const spotSeated = Boolean(interactions.focused?.spotSit);
     const ridePrompt = mobile.ridePromptState(ride);
-    if (movement.flying !== flying || sitting !== seated || riding !== ride) {
+    if (movement.flying !== flying || sitting !== seated || spotSeated !== spotWasSeated || riding !== ride) {
       flying = movement.flying;
       seated = sitting;
+      spotWasSeated = spotSeated;
       riding = ride;
       $('riding').dataset.cart = String(Boolean(ride?.route.cart));
       $('riding').dataset.compact = String(ridePrompt.compact);
-      $('tips').querySelector('kbd').textContent = ride || seated ? 'F' : 'WASD';
+      $('tips').querySelector('kbd').textContent = ride ? 'F' : spotSeated ? 'X' : seated ? 'F' : 'WASD';
       $('move-hint').textContent = ride ? 'Stop next' : seated ? 'Stand up' : 'Move';
       $('motion').querySelector('span').textContent = ride ? 'Release' : flying ? 'Flying' : 'Walking';
       $('motion').title = ride ? 'Release into flight (Space)' : 'Toggle flight (Space)';
@@ -244,9 +292,10 @@ async function boot() {
       $('trip').textContent = trip;
     }
     const station = movement.nearbyStation();
-    const label = ride ? null : interactions.focused
+    const nearFixture = fixture(station);
+    const label = ride || spotSeated ? null : interactions.focused
       ? interactions.focused.returnLabel ?? 'Return to exploration'
-      : fixture(station)?.label;
+      : nearFixture?.label;
     const service = station?.kind === 'cart' ? 'Flower Cart' : 'Lightway';
     const departure = station ? mobile.formatBoardPrompt(service, station.name, Boolean(label)) : null;
     if (boarding !== departure) {
@@ -259,6 +308,16 @@ async function boot() {
       prompt = actionText;
       action.hidden = !actionText;
       action.textContent = actionText;
+    }
+    const sitText = spotSeated
+      ? mobile.formatSitPrompt(true)
+      : (!nearFixture?.seat && movement.canSit())
+        ? mobile.formatSitPrompt(false)
+        : null;
+    if (sitText !== sittingPrompt) {
+      sittingPrompt = sitText;
+      sit.hidden = !sitText;
+      sit.textContent = sitText ?? '';
     }
     const lieText = movement.canRecline() ? mobile.formatLiePrompt() : null;
     if (lieText !== reclining) {

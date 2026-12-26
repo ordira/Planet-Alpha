@@ -1,6 +1,6 @@
 import { CatmullRomCurve3, MathUtils, Vector3 } from 'three';
 import { winged } from '../generators/life.js';
-import { FLIGHT_CEILING } from '../world/geography.js';
+import { bank, FLIGHT_CEILING, ground } from '../world/geography.js';
 import { stations } from '../world/lightways.js';
 
 export class Movement {
@@ -122,8 +122,8 @@ export class Movement {
       }
     } else {
       const landing = MathUtils.smoothstep(-remaining, 0, .5);
+      ride.landing = true;
       if (ride.route.cart) {
-        ride.landing = true;
         ride.seated = 1 - landing;
         p.lerpVectors(leg.to.seat, leg.to.position, landing);
       } else {
@@ -186,6 +186,53 @@ export class Movement {
     return true;
   }
 
+  sitSupport() {
+    if (this.ride || this.interactions.focused) return null;
+    if (!this.flying && this.fallSpeed < -.5) return null;
+    const p = this.position;
+    const { y, surface } = this.collisions.support(p.x, p.z, p.y);
+    if (!surface && (bank(p.x, p.z) < 0 || ground(p.x, p.z) < .02)) return null;
+    const gap = p.y - y;
+    if (gap < -.15 || gap > 1) return null;
+    if (this.collisions.blocked(p.x, y, p.z)) return null;
+    return { y, surface };
+  }
+
+  canSit() {
+    return Boolean(this.sitSupport());
+  }
+
+  sit() {
+    const spot = this.sitSupport();
+    if (!spot) return false;
+    const p = this.position;
+    p.y = spot.y;
+    this.velocity.setScalar(0);
+    this.fallSpeed = 0;
+    this.flying = false;
+    this.interactions.focused = {
+      label: 'Sit down',
+      returnLabel: 'Stand up',
+      seat: new Vector3(p.x, spot.y, p.z),
+      yaw: this.avatar.root.rotation.y,
+      orbit: true,
+      spotSit: true
+    };
+    return true;
+  }
+
+  standUp() {
+    if (!this.interactions.focused?.spotSit) return false;
+    if (this.seatView?.orbit) {
+      this.yaw = this.seatView.yaw;
+      this.pitch = MathUtils.clamp(this.seatView.pitch, -.95, 1.32);
+      this.distance = this.seatView.distance ?? this.distance;
+    }
+    this.interactions.focused = null;
+    this.seatView = null;
+    return true;
+  }
+
   seatedCamera() {
     const focus = this.interactions.focused;
     if (!focus?.seat) {
@@ -193,13 +240,25 @@ export class Movement {
       return null;
     }
     if (this.seatView?.focus !== focus) {
-      const offset = new Vector3().subVectors(focus.eye, focus.target);
-      this.seatView = {
-        focus,
-        yaw: Math.atan2(offset.x, offset.z),
-        pitch: Math.atan2(offset.y, Math.hypot(offset.x, offset.z)),
-        zoom: 1
-      };
+      if (focus.orbit) {
+        this.seatView = {
+          focus,
+          yaw: this.yaw ?? 0,
+          pitch: this.pitch ?? .14,
+          zoom: 1,
+          distance: this.distance,
+          behind: true,
+          orbit: true
+        };
+      } else {
+        const offset = new Vector3().subVectors(focus.eye, focus.target);
+        this.seatView = {
+          focus,
+          yaw: Math.atan2(offset.x, offset.z),
+          pitch: Math.atan2(offset.y, Math.hypot(offset.x, offset.z)),
+          zoom: 1
+        };
+      }
     }
     return this.seatView;
   }
@@ -247,12 +306,12 @@ export class Movement {
     const seat = this.seatedCamera();
     const view = seat ?? this;
     view.yaw -= dx * .005;
-    view.pitch = MathUtils.clamp(view.pitch + dy * .005, seat ? -1.5 : -.95, seat ? 1.5 : 1.32);
+    view.pitch = MathUtils.clamp(view.pitch + dy * .005, seat && !seat.orbit ? -1.5 : -.95, seat && !seat.orbit ? 1.5 : 1.32);
   }
 
   zoomView(delta) {
     const seat = this.seatedCamera();
-    if (seat) seat.zoom = MathUtils.clamp(seat.zoom - delta * .2, .75, 3);
+    if (seat && !seat.orbit) seat.zoom = MathUtils.clamp(seat.zoom - delta * .2, .75, 3);
     else this.zoom = MathUtils.clamp(this.zoom + delta, 1.8, 16);
   }
 
@@ -280,7 +339,8 @@ export class Movement {
           avatar.rotation.set(0, focus.yaw, 0);
           this.avatar.flap(time, 0, true, true);
         }
-        if (seat.behind) this.followHero(focus.seat, seat, 2.4, dt);
+        if (seat.orbit) this.followHero(focus.seat, seat, this.zoom, dt);
+        else if (seat.behind) this.followHero(focus.seat, seat, 2.4, dt);
         else {
           this.camera.position.copy(focus.eye);
           this.camera.rotation.set(-seat.pitch, seat.yaw, 0, 'YXZ');
@@ -334,7 +394,7 @@ export class Movement {
     this.camera.lookAt(aim);
   }
 
-  bind(canvas, activate, toggle, recline) {
+  bind(canvas, activate, toggle, recline, sit) {
     window.addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
       if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return;
@@ -342,8 +402,12 @@ export class Movement {
       if (!e.repeat && e.code === 'KeyF') activate();
       if (!e.repeat && e.code === 'KeyC') this.focusHero();
       if (!e.repeat && e.code === 'KeyL') recline?.();
+      if (!e.repeat && e.code === 'KeyX') sit?.();
       if (!e.repeat && e.code === 'Space') toggle();
-      if (e.code === 'Escape') this.interactions.focused = null;
+      if (e.code === 'Escape') {
+        if (this.interactions.focused?.spotSit) this.standUp();
+        else this.interactions.focused = null;
+      }
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', e => this.keys.delete(e.code));

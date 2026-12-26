@@ -62,7 +62,8 @@ export function vine(b, x, y, z, length) {
 export function tree(b, { x, z, height, radius, fruit = false, hero = false, branches = {} }) {
   const y = hero ? -.85 : ground(x, z);
   const trunk = hero ? 3.55 : height * .047;
-  if (!hero && overlapsBuildingPoint(x, y + height * .4, z, trunk + .35)) return;
+  if (!hero && (overlapsBuildingPoint(x, y + height * .4, z, trunk + .35)
+      || overlapsBuildingSegment(new Vector3(x, y, z), new Vector3(x, y + height * .85, z), trunk + .35))) return;
   const wood = hero ? 0x805036 : 0x714431;
   function addTrunk() {
     b.shapes.push({ x, z, radius: trunk * .87, extent: trunk, base: y, top: y + height * .85 });

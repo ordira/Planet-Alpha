@@ -1,5 +1,6 @@
-import { settlements, skyBridges, skyHub, tau } from '../world/geography.js';
-import { bridge, deck, lantern } from '../generators/architecture.js';
+import { meditationHall } from '../components/civic.js';
+import { settlements, skyBridges, skyHub, skyMeditation, tau } from '../world/geography.js';
+import { bridge, deck, house, lantern } from '../generators/architecture.js';
 import { fern, flower, vine } from '../generators/botany.js';
 import { swarm } from '../generators/life.js';
 import { waterfall } from '../generators/water.js';
@@ -31,14 +32,36 @@ export function build(b) {
       }
     }
   }
-  for (const [x, y, z, r] of [[258, 33, 261, 4], [271, 15, 260, 3], [293, 31, 263, 5],
-    [303, 13, 295, 3.6], [262, 12, 298, 4], [327, 18, 298, 3], [265, 26, 328, 4], [297, 29, 327, 3]]) {
+  // Four expanded meditation islands closest to the mainland (no new lightway stations).
+  for (const recipe of skyMeditation) {
+    const { x, y, z } = recipe;
+    deck(b, x, y, z, 7.4, true);
+    house(b, recipe, [meditationHall]);
+    for (let i = 0; i < 6; i++) {
+      const a = tau * i / 6;
+      vine(b, x + Math.sin(a) * 7.2, y - .3, z + Math.cos(a) * 7.2, 4 + i % 3);
+    }
+    lantern(b, x + Math.sin(recipe.yaw) * 5.2 + Math.cos(recipe.yaw) * 2.1, y,
+      z + Math.cos(recipe.yaw) * 5.2 - Math.sin(recipe.yaw) * 2.1, 1.15);
+    swarm(b, x, y + 1.8, z, 1, true);
+  }
+  // Four remaining decorative small floating islands.
+  for (const [x, y, z, r] of [[303, 13, 295, 3.6], [327, 18, 298, 3], [265, 26, 328, 4], [297, 29, 327, 3]]) {
     deck(b, x, y, z, r, true);
     vine(b, x, y - .3, z + r, r * 1.4);
   }
+  // Waterfalls on all 6 built station islands pouring into the lake below.
   waterfall(b, { x: 278, z: 291.7, height: skyHub.at[1], width: 2.2, run: 2.3 });
-  waterfall(b, { x: 314, z: 268.3, height: 28, width: 2, run: -2.3 });
-  swarm(b, 280, 24, 280, 3, true);
-  swarm(b, 248, 28, 280, 2, true);
+  waterfall(b, { x: 314, z: 268.3, height: 28, width: 2.0, run: -2.3 });
+  waterfall(b, { x: 253.8, z: 269.9, height: 26, width: 2.1, drift: 2.0, run: -3.5 });
+  waterfall(b, { x: 254.5, z: 305.5, height: 16, width: 2.0, drift: 1.63, run: -1.63 });
+  waterfall(b, { x: 288, z: 307.4, height: 19, width: 2.0, drift: 1.99, run: -1.15 });
+  waterfall(b, { x: 305.5, z: 318.5, height: 23, width: 2.0, drift: -1.77, run: 1.77 });
+  // 21 elves total across Sky Lakes (5 sky + 3 lotus + 3 rain + 2*3 cays + 4 meditation).
+  swarm(b, 280, 24, 280, 5, true);
+  swarm(b, 248, 28, 280, 3, true);
+  swarm(b, 312, 30, 280, 3, true);
+  swarm(b, 248, 18, 312, 2, true);
   swarm(b, 280, 21, 312, 2, true);
+  swarm(b, 312, 25, 312, 2, true);
 }

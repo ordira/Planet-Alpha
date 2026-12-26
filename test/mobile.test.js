@@ -115,8 +115,9 @@ function createHarness(envOptions = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhon
   const board = createElement();
   const stop = createElement();
   const lie = createElement();
+  const sit = createElement();
   const env = createEnv(envOptions);
-  const calls = { action: 0, board: 0, stop: 0, lie: 0 };
+  const calls = { action: 0, board: 0, stop: 0, lie: 0, sit: 0 };
   const mobile = new MobileEngine({
     movement,
     interactions,
@@ -126,14 +127,16 @@ function createHarness(envOptions = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhon
     board,
     stop,
     lie,
+    sit,
     onAction: () => { calls.action++; },
     onBoard: () => { calls.board++; },
     onStop: () => { calls.stop++; },
     onLie: () => { calls.lie++; },
+    onSit: () => { calls.sit++; },
     root,
     env
   });
-  return { collisions, interactions, movement, root, stick, up, down, vertical, action, board, stop, lie, env, calls, mobile };
+  return { collisions, interactions, movement, root, stick, up, down, vertical, action, board, stop, lie, sit, env, calls, mobile };
 }
 
 test('isMobileDevice detects phones, iPads and coarse touch screens but excludes desktops', () => {
@@ -246,11 +249,13 @@ test('mobile up button takes off into flight and down button auto-lands to walki
 });
 
 test('tapping F prompts directly triggers actions on mobile without double-firing click', () => {
-  const { action, board, stop, lie, calls, mobile } = createHarness();
+  const { action, board, stop, lie, sit, calls, mobile } = createHarness();
   assert.equal(mobile.formatActionPrompt('Open Dewdrop House'), 'Open Dewdrop House  ·  Tap');
   assert.equal(mobile.formatBoardPrompt('Lightway', 'C1 Dewdrop Village', false), 'Lightway · C1 Dewdrop Village · Tap');
   assert.equal(mobile.formatStopPrompt(), 'Stop next · Tap');
   assert.equal(mobile.formatLiePrompt(), 'Lie down · Tap');
+  assert.equal(mobile.formatSitPrompt(false), 'Sit down · Tap');
+  assert.equal(mobile.formatSitPrompt(true), 'Stand up · Tap');
 
   // Touch tap on #action triggers onAction and suppresses synthetic follow-up click.
   action.dispatch('pointerdown', { pointerId: 21, pointerType: 'touch', clientX: 100, clientY: 200 });
@@ -288,6 +293,25 @@ test('tapping F prompts directly triggers actions on mobile without double-firin
   lie.addEventListener('click', () => { lieClickRan = true; });
   lie.dispatch('click', {});
   assert.equal(lieClickRan, false);
+
+  sit.dispatch('pointerdown', { pointerId: 26, pointerType: 'touch', clientX: 50, clientY: 50 });
+  assert.equal(sit.classList.contains('pressed'), true);
+  sit.dispatch('pointerup', { pointerId: 26, pointerType: 'touch', clientX: 50, clientY: 50 });
+  assert.equal(sit.classList.contains('pressed'), false);
+  assert.equal(calls.sit, 1);
+
+  let sitClickRan = false;
+  sit.addEventListener('click', () => { sitClickRan = true; });
+  sit.dispatch('click', {});
+  assert.equal(sitClickRan, false);
+
+  const desktop = createHarness({
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+    platform: 'Win32',
+    coarse: false
+  });
+  assert.equal(desktop.mobile.formatSitPrompt(false), 'Sit down · X');
+  assert.equal(desktop.mobile.formatSitPrompt(true), 'Stand up · X');
 });
 
 test('Lightway flight hides the riding banner on mobile while keeping Flower Cart and desktop prompts', () => {

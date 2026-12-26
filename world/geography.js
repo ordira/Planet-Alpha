@@ -139,10 +139,62 @@ export const treeHouses = Array.from({ length: 14 }, (_, i) => {
   };
 });
 
+export const saguaroMesas = {
+  sunAt: [-318, 18, 279],
+  councilAt: [-336, 20, 288],
+  bridge: { start: [-324.2, 18, 282.1], end: [-328.6, 20, 284.3], width: 2.4, arch: -.25 },
+  buildings: [
+    { id: 'red-rock-council', name: 'Red Rock Council', kind: 'dome', x: -336, y: 20, z: 288,
+      width: 9.6, depth: 9.0, height: 7.4, yaw: 2.034, color: 0xf0a262, ribs: 10, skylight: true }
+  ]
+};
+
+export const valleyTerraces = {
+  assembly: {
+    name: 'Blossom Assembly Terrace', at: [326, 16, -80], radius: 11.8, pitch: .16,
+    map: { label: 'Assembly Hill', expandedOnly: true },
+    buildings: [
+      { id: 'blossom-assembly-hall', name: 'Blossom Assembly Hall', kind: 'prism', x: 329.5, y: 16, z: -80,
+        width: 8.6, depth: 8.2, height: 7.4, yaw: -Math.PI / 2, color: 0xffb363 },
+      { id: 'petal-archive', name: 'Petal Archive', kind: 'prism', role: 'library', x: 321.5, y: 16, z: -86.2,
+        width: 3.8, depth: 3.6, height: 5.2, yaw: -.65, color: 0xff779e },
+      { id: 'nectar-nook', name: 'Nectar Nook', kind: 'prism', x: 321.5, y: 16, z: -73.8,
+        width: 3.8, depth: 3.6, height: 5.0, yaw: -2.45, color: 0x80ef9f }
+    ]
+  },
+  performance: {
+    name: 'Starbloom Performance Terrace', at: [230, 19, -80], radius: 11.8, pitch: .16,
+    map: { label: 'Starbloom Hall', expandedOnly: true },
+    buildings: [
+      { id: 'starbloom-performance-hall', name: 'Starbloom Performance Hall', kind: 'dome', x: 226.5, y: 19, z: -80,
+        width: 9.0, depth: 8.4, height: 7.6, yaw: Math.PI / 2, color: 0xff8ad4, ribs: 10, skylight: true },
+      { id: 'chime-pavilion', name: 'Chime Pavilion', kind: 'prism', x: 234.5, y: 19, z: -86.2,
+        width: 3.8, depth: 3.6, height: 5.0, yaw: .65, color: 0x4de5eb },
+      { id: 'lantern-studio', name: 'Lantern Studio', kind: 'prism', x: 234.5, y: 19, z: -73.8,
+        width: 3.8, depth: 3.6, height: 5.0, yaw: 2.45, color: 0xca88ff }
+    ]
+  }
+};
+
+export const skyMeditation = [
+  { id: 'meditation-lotus', name: 'Still Lotus Pavilion', kind: 'dome', x: 254, y: 31, z: 256,
+    width: 7.4, depth: 7.0, height: 6.2, yaw: .78, color: 0x7ae8ce, ribs: 10, skylight: true },
+  { id: 'meditation-mist', name: 'Mist Breath Pavilion', kind: 'dome', x: 271, y: 15, z: 260,
+    width: 7.4, depth: 7.0, height: 6.2, yaw: .25, color: 0x84d2ff, ribs: 10, skylight: true },
+  { id: 'meditation-cloud', name: 'Cloud Calm Pavilion', kind: 'dome', x: 293, y: 31, z: 263,
+    width: 7.4, depth: 7.0, height: 6.2, yaw: -.35, color: 0xb69eff, ribs: 10, skylight: true },
+  { id: 'meditation-ripple', name: 'Ripple Rest Pavilion', kind: 'dome', x: 262, y: 12, z: 298,
+    width: 7.4, depth: 7.0, height: 6.2, yaw: .95, color: 0x74f0c0, ribs: 10, skylight: true }
+];
+
 export const allBuildings = [
   ...[village, market, wilds, windleaf, moonlightVillage, canopyCouncil].flatMap(site => site.buildings),
   ...treeHouses,
-  ...settlements.flatMap(site => site.buildings)
+  ...settlements.flatMap(site => site.buildings),
+  ...saguaroMesas.buildings,
+  ...valleyTerraces.assembly.buildings,
+  ...valleyTerraces.performance.buildings,
+  ...skyMeditation
 ];
 
 const buildingZones = allBuildings.map(recipe => {
@@ -231,6 +283,15 @@ export const sites = [
   { ...settlements.find(site => site.id === 'saguaro'), at: [-302, 6.8, 307], pitch: .39, yaw: .32 },
   { ...skyHub, at: [282, 24.4, 278], pitch: .42, yaw: 2.43 },
   { ...flowerValley, at: [282.5, 2.6, -63], yaw: .36, pitch: .3 }
+];
+
+export const extraSites = [
+  { name: 'Mesa Sun Garden', at: [-315.5, 18, 281.5], pitch: .24, yaw: .4,
+    map: { label: 'Mesa Sun', expandedOnly: true } },
+  { name: 'Red Rock Council', at: [-336, 20, 294], pitch: .18, yaw: .46,
+    map: { label: 'Red Council', expandedOnly: true }, buildings: saguaroMesas.buildings },
+  { ...valleyTerraces.assembly, at: [326, 16, -80] },
+  { ...valleyTerraces.performance, at: [230, 19, -80] }
 ];
 
 export const regions = {

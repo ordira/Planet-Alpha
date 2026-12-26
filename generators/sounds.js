@@ -181,5 +181,18 @@ export function makeSounds(context) {
       }
     }
   }
-  return { step: steps.ground[0], steps, wind, water, fire, crickets, birds, flight, lightway };
+  // Soft harp/celesta-like fairy chime syllables for greeting elves.
+  const chimes = [[659.25, 987.77, 1318.51], [587.33, 880, 1174.66], [783.99, 1046.5, 1567.98]].map(chord =>
+    buffer(.32, t => {
+      let sum = 0;
+      chord.forEach((hz, idx) => {
+        const dt = t - idx * .055;
+        if (dt <= 0) return;
+        const env = Math.min(1, dt * 160) * Math.exp(-9.5 * dt);
+        sum += env * (.52 / (idx + 1)) * (Math.sin(tau * hz * dt) + .22 * Math.sin(tau * hz * 2 * dt));
+      });
+      return sum * .42;
+    })
+  );
+  return { step: steps.ground[0], steps, wind, water, fire, crickets, birds, flight, lightway, chimes };
 }

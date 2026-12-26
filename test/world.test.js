@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, statSync } from 'node:fs';
 import { Box3, Matrix4, Scene, Vector3, PerspectiveCamera } from 'three';
 import { AssetManager } from '../engine/AssetManager.js';
 import { createNature, footstepSurface, mapMusic, natureMix } from '../engine/AudioManager.js';
@@ -13,14 +14,17 @@ import { landscape } from '../generators/botany.js';
 import { makeSounds } from '../generators/sounds.js';
 import { bridge, buildSettlement, house } from '../generators/architecture.js';
 import { generateSettlement, generateSettlements, homes } from '../generators/settlement.js';
+import { build as bloom } from '../regions/bloom.js';
 import { build as heartwood } from '../regions/heartwood.js';
 import { build as moonlight } from '../regions/moonlight.js';
 import { build as lakes } from '../regions/lakes.js';
 import { build as saguaro } from '../regions/saguaro.js';
 import { build as orchard } from '../regions/orchard.js';
 import { build as sun } from '../regions/sun.js';
+import { build as valley } from '../regions/valley.js';
 import { build as forest } from '../regions/wilds.js';
-import { bank, bounds, canopyCouncil, cell, desertStops, flowerValley, ground, key, moonlightVillage, regions, settlements, SIZE, sites, skyBridges, skyHub, village, market, wilds, windleaf } from '../world/geography.js';
+import { elfDialogue } from '../world/elfDialogue.js';
+import { bank, bounds, canopyCouncil, cell, desert, desertStops, flowerValley, ground, key, moonlightVillage, regions, saguaroMesas, settlements, SIZE, sites, skyBridges, skyHub, skyMeditation, valleyTerraces, village, market, wilds, windleaf } from '../world/geography.js';
 
 const assets = new AssetManager();
 
@@ -135,7 +139,7 @@ test('day has birds without crickets, dusk blends both, night has only crickets,
     const night = natureMix(movement, 1, []);
     assert.equal(day.crickets, 0, site.name);
     assert.equal(night.birds, 0, site.name);
-    if (site.id === redRock.id) {
+    if (site.id === redRock.id || desert(site.at[0], site.at[2]) > .5) {
       assert.equal(day.birds, 0, site.name);
       assert.equal(dusk.birds, 0, site.name);
     } else {
@@ -1129,7 +1133,7 @@ test('Council Dome has four chairs, all buildings stay clear of exterior clutter
       chunks.push({ id: `${id}:${detailed ? 'fine' : 'coarse'}`, chunk });
     }
   }
-  assert.equal(rooms.length, 71);
+  assert.equal(rooms.length, 82);
   const matrix = new Matrix4(), box = new Box3(), hits = [];
   for (const { id, chunk } of chunks) {
     for (const child of chunk.root.children) {
@@ -1188,4 +1192,181 @@ test('Council Dome has four chairs, all buildings stay clear of exterior clutter
   }
   for (const { chunk } of chunks) chunk.dispose();
   assert.deepEqual(hits, []);
+});
+
+test('explorer can sit anywhere within 1 m of ground or bridge keeping exact facing, and cannot move or fly until standing up', () => {
+  const { chunk, collisions, actions, movement, advance } = buildingScene(b => {
+    heartwood(b);
+  });
+
+  // Dry ground at Dewdrop Village deck (x=-14, z=6.4, deck y=4)
+  movement.travel({ at: [-14, 4, 6.4], yaw: .8, pitch: .1 });
+  movement.avatar.root.rotation.y = 1.25;
+  movement.flying = false;
+  assert.equal(movement.canSit(), true);
+  assert.equal(movement.sit(), true);
+  assert.equal(actions.focused.spotSit, true);
+  assert.equal(actions.focused.yaw, 1.25);
+  assert.equal(actions.focused.seat.x, -14);
+  assert.equal(actions.focused.seat.z, 6.4);
+  assert.equal(movement.flying, false);
+
+  // Walking keys and velocity do not move the seated explorer; camera orbit works freely.
+  const seatedPos = movement.position.clone();
+  const initialYaw = movement.seatView?.yaw ?? movement.yaw;
+  movement.keys.add('KeyW');
+  movement.keys.add('KeyD');
+  movement.dragView(-120, 40);
+  movement.zoomView(-1.5);
+  advance(15);
+  assert.deepEqual(movement.position, seatedPos);
+  assert.equal(movement.avatar.root.rotation.y, 1.25);
+  assert.equal(movement.flying, false);
+  assert.notEqual(movement.seatView.yaw, initialYaw);
+  const orbitedYaw = movement.seatView.yaw;
+  const orbitedPitch = movement.seatView.pitch;
+
+  // Standing up clears focus, keeps orbited camera angles, and restores normal WASD movement.
+  assert.equal(movement.standUp(), true);
+  assert.equal(actions.focused, null);
+  assert.equal(movement.yaw, orbitedYaw);
+  assert.equal(movement.pitch, orbitedPitch);
+  movement.keys = new Set(['KeyW']);
+  advance(20);
+  assert.ok(movement.position.distanceTo(seatedPos) > .1);
+  movement.keys.clear();
+
+  // Hovering > 1 m above ground cannot sit.
+  const groundY = collisions.floor(-35, 6, 10);
+  movement.travel({ at: [-35, groundY + 1.5, 6], yaw: 0, pitch: 0 });
+  assert.equal(movement.canSit(), false);
+  assert.equal(movement.sit(), false);
+
+  // Open water with no bridge cannot sit (Moondew Creek).
+  assert.ok(bank(4, 16) < 0);
+  movement.travel({ at: [4, .4, 16], yaw: 0, pitch: 0 });
+  assert.equal(movement.canSit(), false);
+  assert.equal(movement.sit(), false);
+
+  // Hovering within 1 m above a bridge over water CAN sit and snaps onto the bridge deck.
+  const bridgeChunk = new InstanceManager(assets, true);
+  bridge(bridgeChunk, { start: [0, 2, 16], end: [8, 2, 16], arch: 0, width: 3 });
+  const unregisterBridge = collisions.register(bridgeChunk.shapes);
+  movement.travel({ at: [4, 2.75, 16], yaw: -.5, pitch: 0 });
+  movement.avatar.root.rotation.y = Math.PI - .5;
+  assert.equal(movement.canSit(), true);
+  assert.equal(movement.sit(), true);
+  assert.equal(movement.position.y, 2);
+  assert.equal(actions.focused.yaw, Math.PI - .5);
+  assert.equal(movement.standUp(), true);
+  unregisterBridge();
+  bridgeChunk.dispose();
+
+  chunk.dispose();
+});
+
+test('all five regions have 15-30 talking elves with voice clips, plus new mesas, terraces, waterfalls and meditation cushions', () => {
+  // 1. All 20 natural voice mp3 files exist and are non-empty.
+  assert.equal(elfDialogue.length, 20);
+  for (const entry of elfDialogue) {
+    assert.ok(entry.text.length > 5 && entry.text.length <= 64, entry.text);
+    const filePath = new URL(entry.file);
+    assert.ok(existsSync(filePath), `missing voice clip ${entry.file}`);
+    assert.ok(statSync(filePath).size > 4000, `voice clip too small ${entry.file}`);
+  }
+
+  // 2. Soft chimes synthesized without errors.
+  const sounds = makeSounds({
+    createBuffer: (_channels, length, sampleRate) => {
+      const data = new Float32Array(length);
+      return { length, sampleRate, getChannelData: () => data };
+    }
+  });
+  assert.equal(sounds.chimes.length, 3);
+
+  // 3. Elf counts per region (15-30 each).
+  const countElves = buildFn => {
+    const { chunk } = buildingScene(buildFn);
+    const count = chunk.elves.length;
+    for (const elf of chunk.elves) {
+      assert.ok(elf.userData.elf?.name && elf.userData.elf?.text && elf.userData.elf?.file);
+    }
+    chunk.dispose();
+    return count;
+  };
+  const dewCount = countElves(b => { heartwood(b); orchard(b); sun(b); forest(b); bloom(b); });
+  const moonCount = countElves(moonlight);
+  const saguaroCount = countElves(saguaro);
+  const skyCount = countElves(lakes);
+  const valleyCount = countElves(valley);
+  assert.ok(dewCount >= 25 && dewCount <= 30, `Dewdrop elf count ${dewCount}`);
+  assert.ok(moonCount >= 15 && moonCount <= 30, `Moonlight elf count ${moonCount}`);
+  assert.ok(saguaroCount >= 15 && saguaroCount <= 30, `Saguaro elf count ${saguaroCount}`);
+  assert.ok(skyCount >= 15 && skyCount <= 30, `Sky Lakes elf count ${skyCount}`);
+  assert.ok(valleyCount >= 15 && valleyCount <= 30, `Flower Valley elf count ${valleyCount}`);
+
+  // 4. Sky Lakes: 4 meditation pavilions with 3 unblocked cushions each + 6 waterfalls.
+  {
+    const { chunk, actions, collisions, movement, sync } = buildingScene(lakes);
+    assert.equal(chunk.root.children.filter(m => m.name === 'waterfall').length, 6);
+    for (const recipe of skyMeditation) {
+      movement.position.set(recipe.x, recipe.y + .16, recipe.z);
+      sync();
+      const { room } = chunk.buildings.find(b => b.room.id === recipe.id);
+      const cushions = [...actions.actions].filter(a => a.label === 'Meditate on flower cushion' && room.inside(a.position));
+      assert.equal(cushions.length, 3, recipe.name);
+      for (const c of cushions) {
+        assert.ok(room.inside(c.seat), `${recipe.name} seat inside`);
+        assert.ok(room.inside(c.eye), `${recipe.name} eye inside`);
+        assert.ok(!collisions.blocked(c.eye.x, c.eye.y - .35, c.eye.z, .16, .6), `${recipe.name} eye clear`);
+      }
+    }
+    chunk.dispose();
+  }
+
+  // 5. Saguaro: Mesa Sun Garden inspect action + Red Rock Council with 4 chairs + walkable bridge.
+  {
+    const { chunk, actions, collisions, movement, sync } = buildingScene(saguaro);
+    assert.ok([...actions.actions].some(a => a.label === 'Inspect Mesa Sun'));
+    const council = saguaroMesas.buildings[0];
+    movement.position.set(council.x, council.y + .16, council.z);
+    sync();
+    const { room } = chunk.buildings.find(b => b.room.id === council.id);
+    const chairs = [...actions.actions].filter(a => a.label === 'Join the council' && room.inside(a.position));
+    assert.equal(chairs.length, 4);
+    for (const c of chairs) {
+      assert.ok(room.inside(c.seat) && room.inside(c.eye));
+    }
+    const { start, end } = saguaroMesas.bridge;
+    let feet = start[1];
+    for (let i = 0; i <= 80; i++) {
+      const t = i / 80, x = start[0] + (end[0] - start[0]) * t, z = start[2] + (end[2] - start[2]) * t;
+      const y = collisions.floor(x, z, feet);
+      assert.ok(Math.abs(y - feet) < .42 && !collisions.blocked(x, y, z));
+      feet = y;
+    }
+    chunk.dispose();
+  }
+
+  // 6. Flower Valley: Blossom Assembly Hall (4 chairs) & Starbloom Performance Hall (4 seats).
+  {
+    const { chunk, actions, collisions, movement, sync } = buildingScene(valley);
+    const assembly = valleyTerraces.assembly.buildings[0];
+    movement.position.set(assembly.x, assembly.y + .16, assembly.z);
+    sync();
+    const aRoom = chunk.buildings.find(b => b.room.id === assembly.id).room;
+    assert.equal([...actions.actions].filter(a => a.label === 'Join the council' && aRoom.inside(a.position)).length, 4);
+
+    const perf = valleyTerraces.performance.buildings[0];
+    movement.position.set(perf.x, perf.y + .16, perf.z);
+    sync();
+    const pRoom = chunk.buildings.find(b => b.room.id === perf.id).room;
+    const seats = [...actions.actions].filter(a => a.label === 'Watch performance' && pRoom.inside(a.position));
+    assert.equal(seats.length, 4);
+    for (const c of seats) {
+      assert.ok(pRoom.inside(c.seat) && pRoom.inside(c.eye));
+      assert.ok(!collisions.blocked(c.eye.x, c.eye.y - .35, c.eye.z, .16, .6));
+    }
+    chunk.dispose();
+  }
 });

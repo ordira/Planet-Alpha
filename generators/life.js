@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { biome, ground, random } from '../world/geography.js';
+import { elfProfile } from '../world/elfDialogue.js';
 import { flower } from './botany.js';
 
 export function turtle(b, x, z, size) {
@@ -115,10 +116,21 @@ export function swarm(b, x, y, z, count, elf = false) {
     if (elf) adapt(x, z);
     const a = rand() * 6.28, r = 1 + rand() * 3, h = y + rand() * 1.6;
     root.scale.setScalar(elf ? 1.12 : .32);
+    if (elf) {
+      root.userData.elf = elfProfile(x, z, i);
+      root.userData.talkUntil = 0;
+      b.elves?.push(root);
+    }
     b.root.add(root);
-    b.animations.push((time, camera) => {
+    b.animations.push((time, camera, player) => {
       root.visible = Math.hypot(camera.x - x, camera.z - z) < 34;
       if (!root.visible) return;
+      if (elf && player && root.userData.talkUntil > time) {
+        root.position.y = h + Math.sin(time * 4 + a) * .12;
+        root.rotation.y = Math.atan2(player.x - root.position.x, player.z - root.position.z);
+        flap(time + a);
+        return;
+      }
       const t = time * .5 + a;
       root.position.set(x + Math.sin(t) * r, h + Math.sin(t * 3) * .33, z + Math.cos(t) * r);
       root.rotation.y = t + Math.PI / 2;

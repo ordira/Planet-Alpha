@@ -1,6 +1,8 @@
 import { Vector3 } from 'three';
+import { councilDome, performanceHall } from '../components/civic.js';
+import { deck, house, lantern } from '../generators/architecture.js';
 import { flowerStops, onRing } from '../world/flowerRail.js';
-import { bank, ground, nearSettlement, random, tau } from '../world/geography.js';
+import { bank, ground, nearSettlement, random, tau, valleyTerraces } from '../world/geography.js';
 import { crystalTrack } from '../generators/flowerRail.js';
 import { fern, flower } from '../generators/botany.js';
 import { swarm } from '../generators/life.js';
@@ -101,5 +103,31 @@ export function build(b) {
     const elf = onRing(angle + .28, 18, 2.1);
     swarm(b, ...elf, 1, true);
   }
-  swarm(b, 280, 3.4, -80, 3, true);
+  // Two hillside building zones: Blossom Assembly Terrace (east) & Starbloom Performance Terrace (west).
+  const assembly = valleyTerraces.assembly;
+  const [ax, ay, az] = assembly.at;
+  deck(b, ax, ay, az, assembly.radius, false);
+  for (const recipe of assembly.buildings) {
+    house(b, recipe, recipe.id === 'blossom-assembly-hall' ? [councilDome] : undefined);
+  }
+  lantern(b, ax - 6.8, ay, az - 2.2, 1.25);
+  lantern(b, ax - 6.8, ay, az + 2.2, 1.25);
+  flower(b, ax - 2.5, ay + .28, az - 7.8, .9, 0xff9ec7, 10);
+  flower(b, ax - 2.5, ay + .28, az + 7.8, .9, 0xffd56a, 10);
+
+  const perf = valleyTerraces.performance;
+  const [px, py, pz] = perf.at;
+  deck(b, px, py, pz, perf.radius, false);
+  for (const recipe of perf.buildings) {
+    house(b, recipe, recipe.id === 'starbloom-performance-hall' ? [performanceHall] : undefined);
+  }
+  lantern(b, px + 6.8, py, pz - 2.2, 1.25);
+  lantern(b, px + 6.8, py, pz + 2.2, 1.25);
+  flower(b, px + 2.5, py + .28, pz - 7.8, .9, 0xc89eff, 10);
+  flower(b, px + 2.5, py + .28, pz + 7.8, .9, 0xff94c9, 10);
+
+  // 18 elves across Flower Valley (4 plaza + 6 gardens + 4 assembly + 4 performance).
+  swarm(b, 280, 3.4, -80, 4, true);
+  swarm(b, ax - 1.5, ay + 1.8, az, 4, true);
+  swarm(b, px + 1.5, py + 1.8, pz, 4, true);
 }

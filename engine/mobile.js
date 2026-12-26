@@ -44,20 +44,23 @@ export class MobileEngine {
     board = null,
     stop = null,
     lie = null,
+    sit = null,
     onAction = null,
     onBoard = null,
     onStop = null,
     onLie = null,
+    onSit = null,
     root = globalThis.document?.documentElement ?? null,
     env = globalThis
   }) {
-    Object.assign(this, { movement, interactions, stick, vertical, action, board, stop, lie, root, env });
+    Object.assign(this, { movement, interactions, stick, vertical, action, board, stop, lie, sit, root, env });
     this.ascendButton = vertical?.querySelector('[data-vertical="up"], [data-key="KeyQ"]') ?? null;
     this.descendButton = vertical?.querySelector('[data-vertical="down"], [data-key="KeyE"]') ?? null;
     this.onAction = onAction;
     this.onBoard = onBoard;
     this.onStop = onStop;
     this.onLie = onLie;
+    this.onSit = onSit;
     this.refreshEnvironment();
     this.#bind();
   }
@@ -161,6 +164,11 @@ export class MobileEngine {
     return this.active ? 'Lie down · Tap' : 'Lie down · L';
   }
 
+  formatSitPrompt(seated = false) {
+    const verb = seated ? 'Stand up' : 'Sit down';
+    return this.active ? `${verb} · Tap` : `${verb} · X`;
+  }
+
   shouldShowRidePrompt(ride) {
     if (!ride) return false;
     return !this.active || Boolean(ride.route?.cart);
@@ -254,6 +262,7 @@ export class MobileEngine {
     if (this.board && this.onBoard) this.#bindPromptTap(this.board, this.onBoard);
     if (this.stop && this.onStop) this.#bindPromptTap(this.stop, this.onStop);
     if (this.lie && this.onLie) this.#bindPromptTap(this.lie, this.onLie);
+    if (this.sit && this.onSit) this.#bindPromptTap(this.sit, this.onSit);
   }
 
   #bindStick(stick) {

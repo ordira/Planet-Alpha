@@ -39,6 +39,10 @@ export function build(b) {
     flower(b, 11.2 + i * 2.1, 7.2, 5, .92, [0xff7989, 0xfdd760, 0xb484ff][i]);
   }
   lantern(b, -12.3, 4, 9.6, 1.36, true);
-  swarm(b, -14, 5, 7, 2, true);
+  // 17 elves in Heartwood (5 Dewdrop Village, 4 Leaf Market, 4 Canopy Council, 4 Dewdrop Square).
+  swarm(b, -14, 5, 7, 5, true);
+  swarm(b, 15, 8.6, 6, 4, true);
+  swarm(b, 0, 33.8, -2, 4, true);
+  swarm(b, -36, 6.8, 31, 4, true);
   swarm(b, 6, 1, 11, 5);
 }

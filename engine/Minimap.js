@@ -1,32 +1,26 @@
-import { allBuildings, bank, biome, bounds, desert, desertStops, FLIGHT_CEILING, ground, inWorld, mesa, nearSettlement, path, random, settlements, sites, skyBridges, tau, valleyCenter, valleyDistance, wetland } from '../world/geography.js';
-import { hubs, lines, localBlue, railColor, stations, trunkColor } from '../world/lightways.js';
+import { allBuildings, bank, biome, bounds, desert, desertStops, extraSites, FLIGHT_CEILING, ground, inWorld, mesa, nearSettlement, path, random, saguaroMesas, settlements, sites, skyBridges, skyMeditation, tau, valleyCenter, valleyDistance, valleyTerraces, wetland } from '../world/geography.js';
+import { hubs, lines, localBlue, railColor, stations, stationTarget, trunkColor } from '../world/lightways.js';
 import { flowerRail, flowerStops, onRing } from '../world/flowerRail.js';
 
 const worldWidth = bounds.east - bounds.west, worldHeight = bounds.south - bounds.north;
 // The small map uses the padded artwork, but the expanded view fits only the playable world.
 const width = worldWidth * 1.2, height = worldHeight * 1.2;
 const centerZ = (bounds.north + bounds.south) / 2;
-const mapped = sites.filter(site => site.map);
-const buildings = [...mapped, ...settlements.filter(s => !mapped.some(site => site.id === s.id))]
-  .flatMap(site => site.buildings ?? []);
+const allSites = [...sites, ...extraSites];
+const mapped = allSites.filter(site => site.map);
+const buildings = [
+  ...mapped,
+  ...settlements.filter(s => !mapped.some(site => site.id === s.id))
+].flatMap(site => site.buildings ?? []).concat(skyMeditation);
 const landmarks = mapped.map(({ at, map }) => map.anchor ?? [at[0], at[2]]);
 
-const siteByName = new Map(sites.map(site => [site.name, site]));
-const siteByLabel = new Map(mapped.filter(s => s.map?.label).map(s => [s.map.label, s]));
 const floatingByName = new Map(settlements.filter(s => s.floating && s.id !== 'sky').map(s => [s.name, s]));
 const siteTarget = site => ({ name: site.name, at: [...site.at], yaw: site.yaw ?? 0, pitch: site.pitch ?? .14 });
 const floatingTarget = s => ({ name: s.name, at: [s.at[0], s.at[1] + 1.4, s.at[2]], yaw: 0, pitch: s.pitch ?? .18 });
-function stationTarget(station) {
-  const site = siteByName.get(station.name) ?? siteByLabel.get(station.name);
-  if (site) return siteTarget(site);
-  const floating = floatingByName.get(station.name);
-  if (floating) return floatingTarget(floating);
-  return { name: station.name, at: [station.position.x, station.position.y + 1.2, station.position.z], yaw: 0, pitch: .14 };
-}
 
 const pointTargets = [
   ...stations.map(station => ({ x: station.position.x, z: station.position.z, target: stationTarget(station) })),
-  ...sites.map(site => ({ x: site.at[0], z: site.at[2], target: siteTarget(site) })),
+  ...allSites.map(site => ({ x: site.at[0], z: site.at[2], detail: Boolean(site.map?.expandedOnly), target: siteTarget(site) })),
   ...[...floatingByName.values()].map(s => ({ x: s.at[0], z: s.at[2], target: floatingTarget(s) }))
 ];
 const labelTargets = [
@@ -50,6 +44,7 @@ export function resolveMapTarget(x, z, rect, { overview = false, transitVisible 
   const pxX = rect.width / width, pxZ = rect.height / height;
   let bestPoint = null, bestDistance = 18;
   for (const candidate of pointTargets) {
+    if (overview && candidate.detail) continue;
     const d = Math.hypot((x - candidate.x) * pxX, (z - candidate.z) * pxZ);
     if (d <= bestDistance) {
       bestDistance = d;
@@ -224,6 +219,7 @@ function drawLand(canvas) {
     ctx.stroke();
   }
   for (const site of mapped) site.bridges?.forEach(drawBridge);
+  drawBridge(saguaroMesas.bridge);
   ctx.strokeStyle = '#ffe4a1';
   ctx.lineWidth = 2.8;
   for (const { start, end } of skyBridges) {
@@ -231,6 +227,16 @@ function drawLand(canvas) {
     ctx.moveTo(start[0], start[2]);
     ctx.lineTo(end[0], end[2]);
     ctx.stroke();
+  }
+  for (const [cx, , cz, r, fill] of [
+    [...saguaroMesas.sunAt, 7.4, '#f2b867'],
+    [...saguaroMesas.councilAt, 8.6, '#f2b867'],
+    [...valleyTerraces.assembly.at, valleyTerraces.assembly.radius, '#a6d978'],
+    [...valleyTerraces.performance.at, valleyTerraces.performance.radius, '#a6d978'],
+    ...skyMeditation.map(m => [m.x, m.y, m.z, 7.4, '#7ae8ce'])
+  ]) {
+    circle(cx, cz, r, '#815133');
+    circle(cx, cz, r - .55, fill);
   }
   for (const { at } of desertStops) circle(at[0], at[2], 2, '#955030');
   for (const { angle, color } of flowerStops) {

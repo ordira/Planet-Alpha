@@ -1,5 +1,6 @@
 import { MathUtils } from 'three';
 import { makeSounds } from '../generators/sounds.js';
+import { elfDialogue } from '../world/elfDialogue.js';
 import { bank, desert, FLIGHT_CEILING, ground, moonSquare, path, trackRadius, valleyDistance, wetland } from '../world/land.js';
 
 const forest = new URL('../asset/bgm/DragonMaster-Twilight tranquite.mp3', import.meta.url).href;
@@ -114,7 +115,7 @@ function gain(context, output) {
 }
 
 export function createNature(context, output) {
-  const { step: _legacyStep, steps, ...loops } = makeSounds(context);
+  const { step: _legacyStep, steps, chimes = [], ...loops } = makeSounds(context);
   const levels = {}, sources = {};
   for (const [name, buffer] of Object.entries(loops)) {
     const source = context.createBufferSource();
@@ -127,7 +128,7 @@ export function createNature(context, output) {
     source.start();
   }
   let lastStep;
-  return ({ movement, assets, chunks }) => {
+  const update = ({ movement, assets, chunks }) => {
     const mix = natureMix(movement, assets.night.value, chunks.loaded.values());
     for (const name in levels) {
       levels[name].setTargetAtTime(mix[name], context.currentTime, name === 'flight' ? .1 : .28);
@@ -155,6 +156,8 @@ export function createNature(context, output) {
       source.start();
     }
   };
+  update.chimes = chimes;
+  return update;
 }
 
 function decodeAudio(context, data) {
@@ -479,6 +482,64 @@ export function bindAudio(engine, {
     else pauseKeepalive();
     syncMediaSession();
   }, true, doc, storage);
+  const elfVoice = bindToggle('elf-voice', () => {}, true, doc, storage);
+  const voiceCache = new Map();
+  let activeVoice = null;
+  let activeVoiceToken = 0;
+
+  function stopVoice() {
+    activeVoiceToken++;
+    if (activeVoice) {
+      try { activeVoice.stop(); } catch {}
+      try { activeVoice.disconnect(); } catch {}
+      activeVoice = null;
+    }
+  }
+
+  function speakElf(lineId) {
+    const entry = elfDialogue[lineId];
+    if (!entry) return;
+    start({ type: 'click' });
+    if (!context) return;
+    stopVoice();
+    const token = activeVoiceToken;
+    // Soft fairy chime immediately on tap.
+    const chimes = updateNature?.chimes ?? [];
+    if (chimes.length && (natureVolume() > 0 || elfVoice())) {
+      try {
+        const chimeSrc = context.createBufferSource();
+        chimeSrc.buffer = chimes[lineId % chimes.length];
+        const chimeGain = context.createGain();
+        chimeGain.gain.value = Math.max(.26, natureVolume() * .75);
+        chimeSrc.connect(chimeGain);
+        chimeGain.connect(context.destination);
+        chimeSrc.start();
+      } catch {}
+    }
+    if (!elfVoice()) return;
+    const load = voiceCache.has(entry.file)
+      ? Promise.resolve(voiceCache.get(entry.file))
+      : fetchAudioBuffer(entry.file, context).then(buf => {
+        voiceCache.set(entry.file, buf);
+        return buf;
+      });
+    load.then(buf => {
+      if (token !== activeVoiceToken || !context || context.state !== 'running') return;
+      const src = context.createBufferSource();
+      src.buffer = buf;
+      const level = context.createGain();
+      level.gain.value = .88;
+      src.connect(level);
+      level.connect(context.destination);
+      src.onended = () => {
+        if (activeVoice === src) activeVoice = null;
+        try { level.disconnect(); } catch {}
+      };
+      activeVoice = src;
+      src.start(context.currentTime + .12);
+    }).catch(() => {});
+  }
+  update.speakElf = speakElf;
 
   function update() {
     if (context?.state !== 'running' || !updateNature) return;

@@ -65,8 +65,10 @@
     <button type="button" data-vertical="up" data-key="KeyQ" aria-label="Fly up">↑</button>
     <button type="button" data-vertical="down" data-key="KeyE" aria-label="Descend and land">↓</button>
   </div>
+  <div class="glass" id="elf-chat" role="status" aria-live="polite" hidden><strong id="elf-name"></strong><span id="elf-line"></span></div>
   <div id="actions">
     <button class="glass" id="action" hidden></button>
+    <button class="glass" id="sit" hidden></button>
     <button class="glass" id="lie" hidden></button>
     <button class="glass" id="board" hidden></button>
     <div class="glass" id="riding" hidden>
@@ -117,6 +119,9 @@
       <div class="channel toggle">
         <label><input type="checkbox" id="background-audio" checked>Play when locked · 熄屏保持播放</label>
       </div>
+      <div class="channel toggle">
+        <label><input type="checkbox" id="elf-voice" checked>Elf voices · 精灵语音</label>
+      </div>
       <p id="audio-error" role="alert" hidden></p>
     </div>
     <dl>
@@ -128,6 +133,7 @@
       <dt>Q / E</dt><dd>Rise / Descend</dd>
       <dt>F</dt><dd>Doors / Interact / Return</dd>
       <dt>L</dt><dd>Lie down (indoors)</dd>
+      <dt>X</dt><dd>Sit down / Stand up</dd>
     </dl>
     <p>Press F by a door, then walk through. In Starlight Hall, approach the orrery, lamps or seats and press F. While seated, drag to look around, scroll or pinch to zoom, and press F or Esc to stand up.</p>
     <p>Drag the small map to move it or click to enlarge it. On the enlarged map, click for X/Z coordinates, double-click or double-tap a landmark or location to travel directly, drag to pan and scroll to zoom at the pointer. Use the top-right icon or Esc to restore it, and tap the compass below it to face north. The red dot marks your position.</p>
