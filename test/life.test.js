@@ -51,7 +51,7 @@ test('elf wings sweep behind the torso and fold closer together when walking', (
 
 test('rabbits and turtles animate as grounded groups without instanced shader materials', () => {
   const assets = new AssetManager(), batch = new InstanceManager(assets, true);
-  rabbit(batch, 22.2, 23.2, 1.18, 0xfff6d7);
+  rabbit(batch, 22.2, 23.2, .72, 0xfff6d7);
   turtle(batch, 25.4, 25.0, 1.34);
 
   assert.equal(batch.animals.length, 2);
@@ -97,7 +97,7 @@ test('rabbits and turtles animate as grounded groups without instanced shader ma
     prevTx = tur.position.x; prevTz = tur.position.z;
   }
 
-  assert.ok(bunMaxLift > 0.25, `rabbit should hop vertically (got max lift ${bunMaxLift})`);
+  assert.ok(bunMaxLift > 0.18, `rabbit should hop vertically (got max lift ${bunMaxLift})`);
   assert.ok(bunDist > 0.8, `rabbit should move horizontally (got ${bunDist})`);
   assert.ok(turDist > 0.4, `turtle should crawl horizontally (got ${turDist})`);
   assert.ok(turDist < bunDist, 'turtle should move slower on average than rabbit');
@@ -116,7 +116,7 @@ test('rabbits and turtles animate as grounded groups without instanced shader ma
     batch.animate(reactStart + i * 0.05, camera, targetPlayer, 0.05);
     reactLift = Math.max(reactLift, bun.position.y - ground(bun.position.x, bun.position.z));
   }
-  assert.ok(reactLift > 0.2, 'clicked rabbit should bounce happily');
+  assert.ok(reactLift > 0.16, 'clicked rabbit should bounce happily');
   assert.ok(Math.hypot(bun.position.x - beforeBunX, bun.position.z - beforeBunZ) < 1e-6);
   assert.ok(Math.hypot(tur.position.x - beforeTurX, tur.position.z - beforeTurZ) < 1e-6);
   const expectedBunYaw = Math.atan2(targetPlayer.x - bun.position.x, targetPlayer.z - bun.position.z);

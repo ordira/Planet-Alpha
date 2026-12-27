@@ -133,7 +133,7 @@ export function build(b) {
   fox(b, 306, -68, 1.05, 0xef8552);
   cat(b, 278, -68, 1.05, 0xf5c89e);
   squirrel(b, 299, -95, 1.0, 0xd17e45);
-  rabbit(b, 275, -86, 1.15, 0xfff3f8);
+  rabbit(b, 275, -86, .70, 0xfff3f8);
   frog(b, 296, -59, .98, 0x5fd068);
   dragonfly(b, 296, 2.0, -72, 1.0, 0xff94c9);
   dragonfly(b, 266, 2.0, -93, .95, 0x6ce8e0);

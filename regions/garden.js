@@ -7,7 +7,7 @@ export function build(b) {
     const x = 19 + i * 1.6;
     flower(b, x, ground(x, 22) + .25, 22, 1.44, i % 2 ? 0xff89ad : 0xffe590, 11);
     if (i % 3 === 1) turtle(b, x, 25, 1.34);
-    else rabbit(b, x, 24 + Math.sin(i * 2), 1 + i * .09, i % 2 ? 0xfff6d7 : 0xffbe89);
+    else rabbit(b, x, 24 + Math.sin(i * 2), .56 + i * .045, i % 2 ? 0xfff6d7 : 0xffbe89);
   }
   swarm(b, 23, 2.3, 24, 7);
   cat(b, 23, 27.5, 1.08, 0xf7cfa0);

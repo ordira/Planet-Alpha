@@ -151,7 +151,7 @@ export function build(b) {
     { outline: [], exterior: [motherMooncap, mushroomSeat, springLantern], interior: [] }
   ));
 
-  rabbit(b, -82.2, -66.8, 1.16, 0xf5eeff);
+  rabbit(b, -82.2, -66.8, .72, 0xf5eeff);
   turtle(b, -73.2, -66.4, 1.22);
   fox(b, -84.0, -68.5, 1.05, 0xd8c8f0);
   cat(b, -78.0, -54.5, 1.05, 0x4b5873);

@@ -242,7 +242,7 @@ export function rabbit(b, x, z, size, color) {
   let lastTime = null;
 
   root.rotation.y = yaw;
-  root.userData.animal = { kind: 'rabbit', size, homeX: x, homeZ: z, hitOffset: .45 * size, hitRadius: .72 * size };
+  root.userData.animal = { kind: 'rabbit', size, homeX: x, homeZ: z, hitOffset: .45 * size, hitRadius: Math.max(.52, .72 * size) };
   root.userData.reactUntil = 0;
   root.userData.reactStart = 0;
   b.animals?.push(root);
