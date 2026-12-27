@@ -175,7 +175,7 @@ async function boot() {
       showStation(station);
       return;
     }
-    let hitElf = null, bestDist = Infinity;
+    let hitKind = null, hitTarget = null, bestDist = Infinity;
     for (const chunk of engine.chunks.loaded.values()) {
       for (const elf of chunk.elves) {
         if (!elf.visible) continue;
@@ -184,13 +184,28 @@ async function boot() {
         const dist = engine.camera.position.distanceTo(elfProbe);
         if (dist < bestDist) {
           bestDist = dist;
-          hitElf = elf;
+          hitKind = 'elf';
+          hitTarget = elf;
+        }
+      }
+      for (const animal of chunk.animals) {
+        if (!animal.visible) continue;
+        animal.getWorldPosition(elfProbe);
+        const info = animal.userData.animal;
+        const size = info?.size ?? 1;
+        elfProbe.y += info?.hitOffset ?? .42 * size;
+        if (!ray.ray.intersectsSphere(new Sphere(elfProbe, info?.hitRadius ?? .72 * size))) continue;
+        const dist = engine.camera.position.distanceTo(elfProbe);
+        if (dist < bestDist && dist < 38) {
+          bestDist = dist;
+          hitKind = 'animal';
+          hitTarget = animal;
         }
       }
     }
-    if (hitElf?.userData.elf) {
-      const { id, name, text } = hitElf.userData.elf;
-      hitElf.userData.talkUntil = engine.assets.time.value + 4;
+    if (hitKind === 'elf' && hitTarget?.userData.elf) {
+      const { id, name, text } = hitTarget.userData.elf;
+      hitTarget.userData.talkUntil = engine.assets.time.value + 4;
       if (elfChat && elfName && elfLine) {
         elfName.textContent = name;
         elfLine.textContent = text;
@@ -199,6 +214,11 @@ async function boot() {
         elfChatTimer = setTimeout(() => { elfChat.hidden = true; }, 4500);
       }
       updateAudio.speakElf?.(id);
+    } else if (hitKind === 'animal' && hitTarget?.userData.animal) {
+      const now = engine.assets.time.value;
+      hitTarget.userData.reactStart = now;
+      hitTarget.userData.reactUntil = now + 1.8;
+      updateAudio.playAnimalSound?.(hitTarget.userData.animal.kind);
     }
   });
   window.addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });

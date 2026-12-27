@@ -3,7 +3,7 @@ import { councilDome } from '../components/civic.js';
 import { bridge, deck, house, lantern } from '../generators/architecture.js';
 import { desertStops, ground, saguaroMesas, tau } from '../world/geography.js';
 import { flower, saguaro, vine } from '../generators/botany.js';
-import { swarm } from '../generators/life.js';
+import { cat, fox, swarm, turtle } from '../generators/life.js';
 
 function redRockMesa(b, x, z, topY, radius, layers) {
   const baseY = ground(x, z);
@@ -73,4 +73,7 @@ export function build(b) {
   swarm(b, arch[0], arch[1] + 2.2, arch[2], 2, true, 'sandstone-arch');
   swarm(b, sx, sy + 1.8, sz, 4, true, 'mesa-sun');
   swarm(b, cx, cy + 2.2, cz + 4.5, 4, true, 'red-rock-council');
+  fox(b, -280, 307, 1.02, 0xebb97d);
+  cat(b, -298, 321, 1.04, 0xd99b66);
+  turtle(b, -324, 306, 1.25);
 }

@@ -5,7 +5,7 @@ import { flowerStops, onRing } from '../world/flowerRail.js';
 import { bank, ground, nearSettlement, random, tau, valleyTerraces } from '../world/geography.js';
 import { crystalTrack } from '../generators/flowerRail.js';
 import { fern, flower } from '../generators/botany.js';
-import { swarm } from '../generators/life.js';
+import { cat, dragonfly, fireflies, fox, frog, rabbit, squirrel, swarm } from '../generators/life.js';
 import { leafCanopy } from '../components/exterior.js';
 
 function blossom(b, x, y, z, r, color, count, tilt = 0) {
@@ -130,4 +130,13 @@ export function build(b) {
   swarm(b, 280, 3.4, -80, 4, true, 'valley-plaza');
   swarm(b, ax - 1.5, ay + 1.8, az, 4, true, 'valley-assembly');
   swarm(b, px + 1.5, py + 1.8, pz, 4, true, 'valley-performance');
+  fox(b, 306, -68, 1.05, 0xef8552);
+  cat(b, 278, -68, 1.05, 0xf5c89e);
+  squirrel(b, 299, -95, 1.0, 0xd17e45);
+  rabbit(b, 275, -86, 1.15, 0xfff3f8);
+  frog(b, 296, -59, .98, 0x5fd068);
+  dragonfly(b, 296, 2.0, -72, 1.0, 0xff94c9);
+  dragonfly(b, 266, 2.0, -93, .95, 0x6ce8e0);
+  fireflies(b, 296, 1.2, -72, 12, 6.0);
+  fireflies(b, 266, 1.2, -93, 12, 6.0);
 }

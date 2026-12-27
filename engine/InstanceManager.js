@@ -16,6 +16,7 @@ export class InstanceManager {
   releases = [];
   buildings = [];
   elves = [];
+  animals = [];
 
   constructor(assets, detailed, isBuilding = false) {
     this.assets = assets;
@@ -107,6 +108,6 @@ export class InstanceManager {
     for (const release of this.releases) release();
     this.root.clear();
     this.buildings.length = this.releases.length = this.animations.length = 0;
-    this.actions.length = this.shapes.length = this.sounds.length = this.elves.length = 0;
+    this.actions.length = this.shapes.length = this.sounds.length = this.elves.length = this.animals.length = 0;
   }
 }

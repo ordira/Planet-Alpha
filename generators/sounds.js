@@ -194,5 +194,130 @@ export function makeSounds(context) {
       return sum * .42;
     })
   );
-  return { step: steps.ground[0], steps, wind, water, fire, crickets, birds, flight, lightway, chimes };
+  // Organic, warm synthesized voices for clickable small animals (rabbits and turtles).
+  function chirpPulse(seconds, segs) {
+    const phases = segs.map(() => 0);
+    let breath = 0;
+    return buffer(seconds, t => {
+      const n = noise();
+      breath += .22 * (n - breath);
+      let sum = 0;
+      for (let s = 0; s < segs.length; s++) {
+        const seg = segs[s];
+        const dt = t - seg.start;
+        if (dt < 0 || dt > seg.dur) continue;
+        const u = dt / seg.dur;
+        const hz = seg.freq(u);
+        phases[s] += tau * hz / rate;
+        const env = Math.sin(Math.PI * u) ** (seg.power ?? 1.2) * (seg.amp ?? .42);
+        const voice = Math.sin(phases[s])
+          + (seg.h2 ?? .18) * Math.sin(phases[s] * 2)
+          + (seg.h3 ?? 0) * Math.sin(phases[s] * 3);
+        const am = seg.am ? seg.am(dt) : 1;
+        sum += env * am * (voice + (seg.breath ?? .12) * breath);
+      }
+      return sum;
+    });
+  }
+  const animals = {
+    rabbit: [
+      // Double happy peep "meep-meep"
+      chirpPulse(.26, [
+        { start: 0, dur: .095, freq: u => 760 + 380 * Math.sin(Math.PI * u) - 160 * u * u + 220 * u, amp: .36, h2: .18, breath: .14 },
+        { start: .125, dur: .11, freq: u => 860 + 380 * Math.sin(Math.PI * u) - 200 * u * u + 180 * u, amp: .38, h2: .18, breath: .14 }
+      ]),
+      // Single curious rising squeak "eeep!"
+      chirpPulse(.21, [
+        { start: 0, dur: .21, freq: u => (690 + 490 * u ** .8) * (1 + .025 * Math.sin(tau * 26 * u * .21)), amp: .36, h2: .16, breath: .16 }
+      ]),
+      // Soft bunny snuffle-chirp "mrr-peep"
+      chirpPulse(.25, [
+        { start: 0, dur: .09, freq: u => 360 + 70 * u, amp: .18, h2: .12, breath: .65, am: dt => .65 + .35 * Math.sin(tau * 34 * dt) },
+        { start: .10, dur: .12, freq: u => 820 + 370 * u ** .85, amp: .38, h2: .18, breath: .12 }
+      ])
+    ],
+    turtle: [
+      // Gentle warm tortoise sigh "mrr-ahh"
+      chirpPulse(.38, [
+        { start: 0, dur: .38, freq: u => 235 - 73 * u ** .85, amp: .36, h2: .28, h3: .10, breath: .42,
+          power: 1.05, am: dt => .82 + .18 * Math.sin(tau * 26 * dt) }
+      ]),
+      // Soft curious tortoise murmur "mmh-uhh"
+      chirpPulse(.34, [
+        { start: 0, dur: .14, freq: u => 215 - 35 * u, amp: .32, h2: .26, h3: .08, breath: .45,
+          power: 1.15, am: dt => .85 + .15 * Math.sin(tau * 24 * dt) },
+        { start: .16, dur: .16, freq: u => 195 - 35 * u, amp: .30, h2: .24, h3: .08, breath: .48,
+          power: 1.15, am: dt => .85 + .15 * Math.sin(tau * 22 * dt) }
+      ])
+    ],
+    fox: [
+      // Playful rising double yip "yip-yip!"
+      chirpPulse(.28, [
+        { start: 0, dur: .11, freq: u => 580 + 380 * u ** .75, amp: .36, h2: .22, h3: .06, breath: .24, power: 1.1 },
+        { start: .145, dur: .12, freq: u => 640 + 400 * u ** .75, amp: .38, h2: .22, h3: .06, breath: .22, power: 1.1 }
+      ]),
+      // Soft curious fox chirp "awoop"
+      chirpPulse(.26, [
+        { start: 0, dur: .26, freq: u => 480 + 340 * Math.sin(Math.PI * u) - 100 * u * u + 180 * u,
+          amp: .36, h2: .24, h3: .08, breath: .22, power: 1.15 }
+      ])
+    ],
+    squirrel: [
+      // Lively 3-note chatter "chk-chk-chirp!"
+      chirpPulse(.28, [
+        { start: 0, dur: .06, freq: u => 1150 + 320 * u, amp: .32, h2: .18, breath: .36, power: 1.2 },
+        { start: .085, dur: .06, freq: u => 1220 + 320 * u, amp: .32, h2: .18, breath: .36, power: 1.2 },
+        { start: .17, dur: .10, freq: u => 1180 + 400 * u ** .8, amp: .36, h2: .18, breath: .28, power: 1.15 }
+      ]),
+      // Curious double chatter "chirp-chirp!"
+      chirpPulse(.24, [
+        { start: 0, dur: .09, freq: u => 1050 + 430 * u ** .8, amp: .34, h2: .18, breath: .28, power: 1.15 },
+        { start: .125, dur: .10, freq: u => 1120 + 380 * u ** .8, amp: .36, h2: .18, breath: .26, power: 1.15 }
+      ])
+    ],
+    cat: [
+      // Sweet warm "mrr-ow~"
+      chirpPulse(.42, [
+        { start: 0, dur: .11, freq: u => 340 + 110 * u, amp: .22, h2: .20, breath: .35,
+          am: dt => .74 + .26 * Math.sin(tau * 28 * dt), power: 1.1 },
+        { start: .09, dur: .32, freq: u => 460 + 220 * Math.sin(Math.PI * u ** .85) - 60 * u,
+          amp: .38, h2: .26, h3: .10, breath: .14, power: 1.15 }
+      ]),
+      // Friendly short "mew~"
+      chirpPulse(.34, [
+        { start: 0, dur: .34, freq: u => 520 + 210 * Math.sin(Math.PI * u) - 40 * u + 40 * u * u,
+          amp: .36, h2: .24, h3: .08, breath: .15, power: 1.2 }
+      ])
+    ],
+    frog: [
+      // Rhythmic tree-frog "rib-bit!"
+      chirpPulse(.30, [
+        { start: 0, dur: .12, freq: u => 280 + 160 * u, amp: .36, h2: .28, h3: .12, breath: .22,
+          power: 1.1, am: dt => .62 + .38 * Math.sin(tau * 38 * dt) },
+        { start: .155, dur: .13, freq: u => 310 + 200 * u, amp: .38, h2: .28, h3: .12, breath: .20,
+          power: 1.1, am: dt => .62 + .38 * Math.sin(tau * 40 * dt) }
+      ]),
+      // Warm double "kero-kero"
+      chirpPulse(.32, [
+        { start: 0, dur: .13, freq: u => 260 + 130 * u, amp: .34, h2: .26, h3: .10, breath: .24,
+          power: 1.15, am: dt => .64 + .36 * Math.sin(tau * 34 * dt) },
+        { start: .17, dur: .13, freq: u => 270 + 125 * u, amp: .34, h2: .26, h3: .10, breath: .24,
+          power: 1.15, am: dt => .64 + .36 * Math.sin(tau * 36 * dt) }
+      ])
+    ],
+    dragonfly: [
+      // Delicate airy wing-buzz shimmer
+      chirpPulse(.24, [
+        { start: 0, dur: .24, freq: u => 155 + 18 * Math.sin(Math.PI * u), amp: .12, h2: .20, h3: .08, breath: .85,
+          power: 1.1, am: dt => .68 + .32 * Math.sin(tau * 44 * dt) }
+      ]),
+      chirpPulse(.22, [
+        { start: 0, dur: .10, freq: u => 165 + 14 * u, amp: .12, h2: .18, breath: .82,
+          power: 1.1, am: dt => .68 + .32 * Math.sin(tau * 46 * dt) },
+        { start: .11, dur: .10, freq: u => 150 + 12 * u, amp: .10, h2: .18, breath: .82,
+          power: 1.1, am: dt => .68 + .32 * Math.sin(tau * 42 * dt) }
+      ])
+    ]
+  };
+  return { step: steps.ground[0], steps, wind, water, fire, crickets, birds, flight, lightway, chimes, animals };
 }

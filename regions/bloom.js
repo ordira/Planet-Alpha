@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { bridge, lantern } from '../generators/architecture.js';
 import { fern, flower, tree } from '../generators/botany.js';
-import { swarm } from '../generators/life.js';
+import { fireflies, fox, squirrel, swarm } from '../generators/life.js';
 import { ground, tau } from '../world/geography.js';
 
 export function build(b) {
@@ -23,4 +23,7 @@ export function build(b) {
     eye: new Vector3(-6, 17, 39), target: new Vector3(0, 16, -6) });
   swarm(b, -4, 5, 22, 5);
   swarm(b, -5, 5.2, 28, 2, true, 'first-bloom');
+  squirrel(b, -18, 23, 1.05, 0xc26e36);
+  fox(b, 10, 25, 1.05, 0xe86a2c);
+  fireflies(b, 2.1, 1.1, 26, 10, 5.0);
 }

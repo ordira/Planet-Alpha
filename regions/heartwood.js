@@ -3,7 +3,7 @@ import { councilDome } from '../components/civic.js';
 import { bridge, deck, house, lantern } from '../generators/architecture.js';
 import { tree, flower, vine } from '../generators/botany.js';
 import { waterfall } from '../generators/water.js';
-import { swarm } from '../generators/life.js';
+import { cat, dragonfly, fireflies, frog, squirrel, swarm } from '../generators/life.js';
 import { canopyCouncil, ground, market, settlements, treeHouses, village, windleaf } from '../world/geography.js';
 
 export function build(b) {
@@ -45,4 +45,12 @@ export function build(b) {
   swarm(b, 0, 33.8, -2, 4, true, 'canopy-council');
   swarm(b, -36, 6.8, 31, 4, true, 'dew-square');
   swarm(b, 6, 1, 11, 5);
+  cat(b, -8.5, 14.5, 1.05, 0xf2b574);
+  squirrel(b, -18, -5.5, 1.05, 0xc26e36);
+  squirrel(b, 14.5, 15.0, 1.0, 0xd48544);
+  frog(b, 1.2, 14.5, 1.0, 0x57c454);
+  dragonfly(b, 5.6, 1.6, 14, 1.0, 0x2ad4c8);
+  dragonfly(b, 8.2, 2.0, 7.5, .95, 0x55a8ff);
+  fireflies(b, 5.6, 1.1, 14, 12, 5.5);
+  fireflies(b, 8.5, 1.6, 7.5, 10, 4.5);
 }

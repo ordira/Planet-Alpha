@@ -2,7 +2,7 @@ import { meditationHall } from '../components/civic.js';
 import { settlements, skyBridges, skyHub, skyMeditation, tau } from '../world/geography.js';
 import { bridge, deck, house, lantern } from '../generators/architecture.js';
 import { fern, flower, vine } from '../generators/botany.js';
-import { swarm } from '../generators/life.js';
+import { dragonfly, fireflies, swarm } from '../generators/life.js';
 import { waterfall } from '../generators/water.js';
 
 export function build(b) {
@@ -64,4 +64,10 @@ export function build(b) {
   swarm(b, 248, 18, 312, 2, true, 'mist-cay');
   swarm(b, 280, 21, 312, 2, true, 'azure-cay');
   swarm(b, 312, 25, 312, 2, true, 'lily-cay');
+  dragonfly(b, 280, 25.1, 287.8, 1.0, 0x55e2ff);
+  dragonfly(b, 248, 27.1, 287.8, .95, 0x7df7d4);
+  dragonfly(b, 278, 1.7, 294, 1.0, 0x80c4ff);
+  fireflies(b, 278, 1.3, 295, 14, 7.0);
+  fireflies(b, 255, 1.3, 275, 12, 6.0);
+  fireflies(b, 280, 24.8, 287.8, 10, 4.5);
 }

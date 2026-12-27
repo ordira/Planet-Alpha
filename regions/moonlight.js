@@ -2,7 +2,7 @@ import { Group, PointLight, Vector3 } from 'three';
 import { Building } from '../engine/Building.js';
 import { bridge, deck, house, lantern } from '../generators/architecture.js';
 import { fern, flower, mushroom } from '../generators/botany.js';
-import { rabbit, swarm, turtle } from '../generators/life.js';
+import { cat, dragonfly, fireflies, fox, frog, rabbit, swarm, turtle } from '../generators/life.js';
 import { waterfall } from '../generators/water.js';
 import { ground, moonlightVillage, tau } from '../world/geography.js';
 
@@ -153,6 +153,12 @@ export function build(b) {
 
   rabbit(b, -82.2, -66.8, 1.16, 0xf5eeff);
   turtle(b, -73.2, -66.4, 1.22);
+  fox(b, -84.0, -68.5, 1.05, 0xd8c8f0);
+  cat(b, -78.0, -54.5, 1.05, 0x4b5873);
+  frog(b, -73.8, -68.8, 1.0, 0x4cc489);
+  dragonfly(b, -75, 1.7, -71, 1.0, 0x5eeeff);
+  dragonfly(b, -68.5, 1.6, -67, .92, 0xa89bff);
+  fireflies(b, -75, 1.2, -70, 14, 6.5);
   // 20 elves across Mushroom Village, Mother Mooncap, Toadstool Nook, Mooncap Square, and creek bridges.
   swarm(b, -80, 5.2, -79.5, 5, true, 'moon-village');
   swarm(b, -68.4, 4.8, -74, 4, true, 'moon-nook');

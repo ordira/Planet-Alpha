@@ -115,7 +115,7 @@ function gain(context, output) {
 }
 
 export function createNature(context, output) {
-  const { step: _legacyStep, steps, chimes = [], ...loops } = makeSounds(context);
+  const { step: _legacyStep, steps, chimes = [], animals = {}, ...loops } = makeSounds(context);
   const levels = {}, sources = {};
   for (const [name, buffer] of Object.entries(loops)) {
     const source = context.createBufferSource();
@@ -157,6 +157,7 @@ export function createNature(context, output) {
     }
   };
   update.chimes = chimes;
+  update.animals = animals;
   return update;
 }
 
@@ -540,6 +541,29 @@ export function bindAudio(engine, {
     }).catch(() => {});
   }
   update.speakElf = speakElf;
+
+  let animalPlayIndex = 0;
+  function playAnimalSound(kind) {
+    start({ type: 'click' });
+    if (!context || (natureVolume() <= 0 && !elfVoice())) return;
+    const trigger = () => {
+      const pool = updateNature?.animals?.[kind];
+      if (!pool?.length || !context) return;
+      try {
+        const src = context.createBufferSource();
+        src.buffer = pool[animalPlayIndex++ % pool.length];
+        if (src.playbackRate) src.playbackRate.value = .94 + Math.random() * .14;
+        const level = context.createGain();
+        level.gain.value = Math.max(.42, Math.min(.88, natureVolume() * 1.15));
+        src.connect(level);
+        level.connect(context.destination);
+        src.start();
+      } catch {}
+    };
+    if (context.state === 'running') trigger();
+    else context.resume?.().then(() => { if (context.state === 'running') trigger(); }).catch(() => {});
+  }
+  update.playAnimalSound = playAnimalSound;
 
   function update() {
     if (context?.state !== 'running' || !updateNature) return;
